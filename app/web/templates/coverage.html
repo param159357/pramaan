@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Coverage — {{ case.name }}{% endblock %}
+{% block body %}
+{% set t = cov.total %}
+<h1>Coverage <small class="muted">what was read, what was set aside, what could not be evaluated</small></h1>
+<div class="tiles">
+  <div class="tile"><div class="tile-v">{{ t.documents }}</div><div class="tile-l">documents</div></div>
+  <div class="tile"><div class="tile-v">{{ '{:,}'.format(t.pages) }}</div><div class="tile-l">PDF pages / slides</div></div>
+  <div class="tile"><div class="tile-v">{{ t.scanned }}</div><div class="tile-l">scanned (no text layer)</div></div>
+  <div class="tile"><div class="tile-v">{{ t.sheets_loaded }} / {{ t.sheets }}</div><div class="tile-l">sheets loaded / profiled</div></div>
+  <div class="tile"><div class="tile-v">{{ '{:,}'.format(t.assertions) }}</div><div class="tile-l">assertions with provenance</div></div>
+  <div class="tile"><div class="tile-v">{{ t.checks }}</div><div class="tile-l">checks run</div></div>
+</div>
+<p class="small muted">No OCR anywhere in the stack. A page without a text layer is listed below, not guessed at.</p>
+
+<h2>Documents</h2>
+<table>
+  <thead><tr><th>Document</th><th>Role</th><th class="num">Pages</th><th class="num">Digital</th><th class="num">Scanned</th><th class="num">Blank</th>
+    <th class="num">Sheets</th><th class="num">Loaded</th><th class="num">Tables</th><th class="num">Quarantined</th><th class="num">Records</th><th class="num">Assertions</th></tr></thead>
+  <tbody>{% for r in cov.rows %}
+    <tr><td>{{ r.doc.filename }}</td><td>{{ r.doc.role_label or '' }}</td><td class="num">{{ r.pages or '' }}</td><td class="num">{{ r.digital or '' }}</td>
+      <td class="num">{% if r.scanned %}<span class="warn">{{ r.scanned }}</span>{% endif %}</td><td class="num">{{ r.blank or '' }}</td>
+      <td class="num">{{ r.sheets or '' }}</td><td class="num">{{ r.sheets_loaded or '' }}</td><td class="num">{{ r.tables or '' }}</td>
+      <td class="num">{% if r.quarantined %}<span class="warn">{{ r.quarantined }}</span>{% endif %}</td>
+      <td class="num">{{ '{:,}'.format(r.records) }}</td><td class="num">{{ '{:,}'.format(r.assertions) }}</td></tr>
+  {% else %}<tr><td colspan="12" class="muted">Nothing uploaded.</td></tr>{% endfor %}</tbody>
+</table>
+
+<h2>Pages without usable text <small class="muted">{{ cov.not_digital|length }}</small></h2>
+<table>
+  <thead><tr><th>Document</th><th class="num">Page</th><th>Class</th><th class="num">Characters</th><th class="num">Image share</th></tr></thead>
+  <tbody>{% for p in cov.not_digital %}
+    <tr><td>{{ p.filename }}</td><td class="num"><a href="/cases/{{ case.case_id }}/evidence?doc_id={{ p.doc_id }}&page={{ p.page_no }}">{{ p.page_no }}</a></td>
+      <td>{{ p.kind }}</td><td class="num">{{ p.n_chars }}</td><td class="num">{{ '%.0f%%' % (100 * (p.image_frac or 0)) }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Every page has a text layer.</td></tr>{% endfor %}</tbody>
+</table>
+
+<h2>Checks</h2>
+<table>
+  <thead><tr><th>Check</th><th class="num">Findings</th><th class="num">Passing</th><th class="num">Not evaluable</th></tr></thead>
+  <tbody>{% for cid, n in cov.checks.items() %}
+    <tr><td class="mono">{{ cid }}</td><td class="num">{{ n.finding or '' }}</td><td class="num">{{ n['pass'] or '' }}</td><td class="num">{{ n.unevaluable or '' }}</td></tr>{% endfor %}</tbody>
+</table>
+
+<h2>Not evaluable <small class="muted">extraction debt, recorded instead of guessed</small></h2>
+<table><tbody>{% for o in cov.unevaluable %}
+  <tr><td class="mono">{{ o.check_id }}</td><td><a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a><div class="small muted">{{ o.summary }}</div></td></tr>
+{% else %}<tr><td class="muted">None.</td></tr>{% endfor %}</tbody></table>
+
+<h2>Sheets profiled but not loaded <small class="muted">{{ cov.unloaded|length }} — read for structure and error cells, not turned into assertions</small></h2>
+<p class="small">{% for s in cov.unloaded %}<span class="mono">{{ s.sheet }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% endblock %}

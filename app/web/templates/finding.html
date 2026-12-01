@@ -18,6 +18,8 @@
   {% if o.datum %}<dt>Datum</dt><dd><b>{{ o.datum }}</b> chainage</dd>{% endif %}
 </dl>
 <p class="lead">{{ o.summary }}</p>
+{% if reasons %}<p class="small muted">Why confidence is below 1: {{ reasons|join('; ') }}</p>{% endif %}
+{% if narration %}<p class="note small">{{ narration }}</p>{% endif %}
 
 {% for key, val in detail.items() %}
   {% if val is sequence and val is not string and val|length > 0 %}

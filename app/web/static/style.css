@@ -78,3 +78,17 @@ td.num, th.num { white-space:nowrap; }
 .note { background:#fff; border:1px solid var(--line); border-left:3px solid var(--warn); padding:8px 12px; max-width:900px; }
 tr.exact td { color:var(--muted); }
 tfoot td { font-weight:600; border-top:2px solid var(--line); }
+
+/* ribbon */
+svg.ribbon { width:100%; height:auto; display:block; }
+svg.ribbon .lane-label { fill:var(--ink2); font-size:12px; }
+svg.ribbon .lane-base { stroke:var(--grid); stroke-width:1; }
+svg.ribbon .grid { stroke:var(--grid); stroke-width:1; }
+svg.ribbon .tick { fill:var(--ink3); font-size:11px; }
+svg.ribbon .seg.s0 { fill:var(--series-1); } svg.ribbon .seg.s1 { fill:#7fb0e8; }
+svg.ribbon .seg:hover, svg.ribbon .fd:hover { stroke:var(--fg); stroke-width:1.5; }
+svg.ribbon .pt { stroke:var(--ink2); stroke-width:1.5; }
+svg.ribbon .hit { fill:transparent; }
+svg.ribbon .frl { fill:none; stroke:var(--series-2); stroke-width:1.5; }
+svg.ribbon .fd { stroke:#fff; stroke-width:1.5; }
+svg.ribbon .fd.critical { fill:#a32020; } svg.ribbon .fd.major { fill:#b76e00; } svg.ribbon .fd.minor { fill:#5b6b7a; }

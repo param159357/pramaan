@@ -87,8 +87,11 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         if not o:
             raise HTTPException(404, "no such observation")
         case = c.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
+        from app.observe.narrate import narrate
+        from app.observe.queue import reasons
         return templates.TemplateResponse(request, "finding.html", dict(
-            case=case, o=o, detail=json.loads(o["detail"] or "{}"), evidence=json.loads(o["evidence"] or "[]")))
+            case=case, o=o, detail=json.loads(o["detail"] or "{}"), evidence=json.loads(o["evidence"] or "[]"),
+            narration=narrate(o), reasons=reasons(o) if o["status"] == "finding" else []))
 
     @app.get("/docs/{doc_id}/page/{page_no}.png")
     def page_image(doc_id: str, page_no: int, zoom: float = 2.0):
@@ -222,6 +225,52 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
                     r.attrs["length_m"]["sheet"], r.attrs["length_m"]["cell"])))
         return Response("\n".join(lines) + "\n", media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="{case_id}_quantity.csv"'})
+
+    def _case(c, case_id: str):
+        case = c.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
+        if not case:
+            raise HTTPException(404, "no such case")
+        return case
+
+    @app.get("/cases/{case_id}/ribbon", response_class=HTMLResponse)
+    def ribbon(request: Request, case_id: str):
+        """Every chainage-indexed thing in the case on one strip of DESIGN chainage."""
+        from app.web.ribbon import render
+        c = con()
+        case = _case(c, case_id)
+        svg, lanes = render(c, case_id)
+        return templates.TemplateResponse(request, "ribbon.html", dict(case=case, svg=svg, lanes=lanes))
+
+    @app.get("/cases/{case_id}/queue", response_class=HTMLResponse)
+    def queue(request: Request, case_id: str):
+        from app.observe.queue import verify_queue
+        c = con()
+        case = _case(c, case_id)
+        return templates.TemplateResponse(request, "queue.html", dict(case=case, items=verify_queue(c, case_id)))
+
+    @app.get("/cases/{case_id}/coverage", response_class=HTMLResponse)
+    def coverage_page(request: Request, case_id: str):
+        from app.export.coverage import coverage
+        c = con()
+        case = _case(c, case_id)
+        return templates.TemplateResponse(request, "coverage.html", dict(case=case, cov=coverage(c, case_id)))
+
+    @app.get("/cases/{case_id}/export.xlsx")
+    def export_xlsx(case_id: str):
+        from app.export import xlsx
+        c = con()
+        _case(c, case_id)
+        return Response(xlsx.build(c, case_id),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="pramaan_{case_id}.xlsx"'})
+
+    @app.get("/cases/{case_id}/export.pdf")
+    def export_pdf(case_id: str):
+        from app.export import pdf
+        c = con()
+        _case(c, case_id)
+        return Response(pdf.build(c, case_id), media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="pramaan_{case_id}.pdf"'})
 
     @app.get("/cases/{case_id}", response_class=HTMLResponse)
     def case_view(request: Request, case_id: str):

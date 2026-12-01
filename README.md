@@ -101,10 +101,43 @@ does every price here.
 Not built: Tier A earthwork from the profile band (the plan's stretch goal; Phase 0 correlation
 +0.46 to +0.51 against the workbook's own areas, see build plan §8).
 
+## Day 6 — metrics, ribbon, verify-first queue, exports
+
+```
+.venv\Scripts\python -m harness.mutate.run          # about 10 minutes; writes docs/METRICS.md
+```
+
+The mutation harness (`harness/mutate/`) plants one known defect at a time in the real sample
+documents — 14 mutations across the cost estimate, the issued TCS Schedule, the Curve Report and the
+Plan & Profile, each naming the check that must report it (`catalogue.py`) — and scores two suites
+separately:
+
+- **E2E**: the source file is edited (one workbook cell rewritten inside the `.xlsx` zip, or one span
+  of PDF text redacted and re-set) and the document is re-ingested from it.
+- **Logic-only**: the same value is written straight into the stored assertions; no reader runs.
+
+The gap between them is the extraction debt. Null controls round-trip each file type with no change
+and must move nothing; they caught the first E2E mutator (re-saving the workbook through openpyxl
+rewrites every float at lower precision), which is why the workbook is now edited at the XML of the
+one cell. The results are in [`docs/METRICS.md`](docs/METRICS.md), generated from a real run.
+
+| Page | |
+|---|---|
+| `/cases/<id>/queue` | verify-first queue: every finding by priority, then confidence ascending inside the band (sorted, never multiplied), with why its confidence is below 1 and the cited value to open first |
+| `/cases/<id>/ribbon` | alignment ribbon: TCS segmentations, structures, curves, PVIs, the drawn FRL and the findings (one row per priority band, at the chainages their evidence carries) on one strip of DESIGN chainage, with a table view |
+| `/cases/<id>/coverage` | documents, pages by class (no OCR: a page without text is listed, not guessed), sheets loaded vs profiled, quarantined tables, checks run, not-evaluable checks |
+| `/cases/<id>/export.xlsx`, `/export.pdf` | findings in queue order, passing checks, not evaluable, every cited cell, coverage. The PDF is rendered with PyMuPDF's Story — no browser, no new dependency |
+
+Narration (`app/observe/narrate.py`) is a deterministic template paragraph on the finding page and in
+the PDF; `PRAMAAN_NARRATION=0` switches it off. It is presentation only, and the acceptance tests prove
+the observations are byte-identical with it on or off. Determinism: re-running every check leaves the
+observation rows byte-identical, and two independent uploads of the same file agree once document ids
+are mapped to filenames.
+
 Tests (the acceptance tests skip themselves when `samples/` is absent):
 
 ```
-.venv\Scripts\python -m pytest -s tests/test_day1_acceptance.py tests/test_day2_acceptance.py tests/test_day3_acceptance.py tests/test_day4_acceptance.py tests/test_day5_acceptance.py
+.venv\Scripts\python -m pytest -s tests/test_day1_acceptance.py tests/test_day2_acceptance.py tests/test_day3_acceptance.py tests/test_day4_acceptance.py tests/test_day5_acceptance.py tests/test_day6_acceptance.py
 .venv\Scripts\python -m pytest
 ```
 

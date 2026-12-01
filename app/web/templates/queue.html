@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Verify-first queue — {{ case.name }}{% endblock %}
+{% block body %}
+<h1>Verify-first queue <small class="muted">{{ items|length }} findings in the order to open them</small></h1>
+<p class="small muted">Ordered by priority band, then by confidence, lowest first, within the band. The two axes are sorted, never
+  multiplied: a critical finding at low confidence stays critical and comes first. <b>Verify first</b> marks a finding
+  below the high-confidence band; open its cited value before it goes to the consultant.
+  Export: <a href="/cases/{{ case.case_id }}/export.xlsx">XLSX</a> · <a href="/cases/{{ case.case_id }}/export.pdf">PDF</a></p>
+<table>
+  <thead><tr><th class="num">#</th><th>Priority</th><th>Confidence</th><th>Finding</th><th>Look first</th></tr></thead>
+  <tbody>{% for i in items %}{% set o = i.o %}{% set e = i.look %}
+    <tr>
+      <td class="num">{{ i.position }}</td>
+      <td><span class="pri {{ o.priority|lower }}">{{ o.priority }}</span></td>
+      <td>{{ o.confidence_band }} <span class="muted">{{ '%.2f' % o.confidence }}</span>{% if i.verify_first %}<br><span class="warn">verify first</span>{% endif %}</td>
+      <td><span class="mono">{{ o.check_id }}</span> <a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a>
+        {% if i.reasons %}<div class="small muted">{{ i.reasons|join('; ') }}</div>{% endif %}</td>
+      <td class="small mono">{% if e %}{% if e.sheet %}{{ e.sheet }}!{{ e.cell }}{% elif e.page_no %}<a href="/cases/{{ case.case_id }}/evidence?doc_id={{ e.doc_id }}&page={{ e.page_no }}{% if e.bbox %}&bbox={{ e.bbox|urlencode }}{% endif %}">{{ e.doc or '' }} p. {{ e.page_no }}</a>{% endif %}{% else %}—{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="5" class="muted">No findings.</td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}

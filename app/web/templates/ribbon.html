@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Ribbon — {{ case.name }}{% endblock %}
+{% block body %}
+<div class="viz-root">
+<h1>Alignment ribbon <small class="muted">everything chainage-indexed in this case, on DESIGN chainage 116+670 → 172+900 · km along the top</small></h1>
+<p class="small muted">Hover any mark for what it is; click a finding to open it. Findings are placed at the chainages their cited
+  evidence carries, one row per priority band. Each lane is named on the left, so nothing is identified by colour alone.</p>
+<div class="chart-wrap">
+  <div class="legend"><span class="key" style="--k:#a32020"></span>critical <span class="key" style="--k:#b76e00"></span>major
+    <span class="key" style="--k:#5b6b7a"></span>minor finding</div>
+  {{ svg|safe }}
+  <div id="tip" class="tip" hidden></div>
+</div>
+
+<h2>Table view</h2>
+<table>
+  <thead><tr><th>Lane</th><th>Kind</th><th class="num">Marks</th><th>From</th><th>To</th></tr></thead>
+  <tbody>{% for l in lanes %}
+    <tr><td>{{ l.label }}</td><td>{{ l.kind }}</td><td class="num">{{ l['items']|length }}</td>
+      {% if l.kind == 'interval' %}<td>{{ l['items'][0].f|ch }}</td><td>{{ l['items'][-1].t|ch }}</td>
+      {% elif l.kind == 'point' %}<td>{{ (l['items']|map(attribute='ch')|min)|ch }}</td><td>{{ (l['items']|map(attribute='ch')|max)|ch }}</td>
+      {% elif l.kind == 'line' %}<td>{{ l['items'][0][0]|ch }}</td><td>{{ l['items'][-1][0]|ch }}</td>
+      {% else %}<td colspan="2" class="small">{% for f in l['items'] %}<a href="/cases/{{ case.case_id }}/findings/{{ f.obs_id }}">{{ f.check_id }}</a> ({{ f.chainages|length }}){% if not loop.last %}, {% endif %}{% endfor %}</td>{% endif %}</tr>
+  {% else %}<tr><td colspan="5" class="muted">Nothing chainage-indexed in this case yet.</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+<script>
+(() => {
+  const tip = document.getElementById('tip'), wrap = tip.parentElement;
+  document.querySelectorAll('svg.ribbon [data-tip]').forEach(el => {
+    el.addEventListener('mousemove', ev => {
+      tip.textContent = el.dataset.tip; tip.hidden = false;
+      const r = wrap.getBoundingClientRect();
+      let left = ev.clientX - r.left + 14; if (left > r.width - 260) left -= 280;
+      tip.style.left = left + 'px'; tip.style.top = (ev.clientY - r.top + 12) + 'px';
+    });
+    el.addEventListener('mouseleave', () => { tip.hidden = true; });
+  });
+})();
+</script>
+{% endblock %}

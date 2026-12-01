@@ -10,7 +10,7 @@
   <header>
     <a class="brand" href="/">PRAMAAN</a>
     <span class="tag">Project Report Appraisal, Measurement, Audit &amp; Analysis</span>
-    {% if case %}<nav><a href="/cases/{{ case.case_id }}">{{ case.name }}</a> · <a href="/cases/{{ case.case_id }}/findings">Findings</a> · <a href="/cases/{{ case.case_id }}/geometry">Geometry</a> · <a href="/cases/{{ case.case_id }}/quantity">Quantity</a> · <a href="/cases/{{ case.case_id }}/explorer">Model explorer</a></nav>{% endif %}
+    {% if case %}<nav><a href="/cases/{{ case.case_id }}">{{ case.name }}</a> · <a href="/cases/{{ case.case_id }}/findings">Findings</a> · <a href="/cases/{{ case.case_id }}/queue">Verify-first queue</a> · <a href="/cases/{{ case.case_id }}/ribbon">Ribbon</a> · <a href="/cases/{{ case.case_id }}/geometry">Geometry</a> · <a href="/cases/{{ case.case_id }}/quantity">Quantity</a> · <a href="/cases/{{ case.case_id }}/explorer">Model explorer</a> · <a href="/cases/{{ case.case_id }}/coverage">Coverage</a></nav>{% endif %}
   </header>
   <main>{% block body %}{% endblock %}</main>
 </body>
