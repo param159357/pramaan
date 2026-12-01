@@ -73,10 +73,38 @@ curve before any curve is judged (RL-01).
 | R-12 superelevation peers | finding: 230, 250, 301, 350 m at 80 km/h each carry both 5 % and 7 % |
 | T-04 | finding: R = 230 m (project minimum at 80 km/h) receives 5 % at 138+724.65 where its three peers receive 7 % |
 
+## Day 5 — quantity engine
+
+Needs the cost estimate and the issued TCS Schedule (both in the Day 2 upload). Open
+`/cases/<case_id>/quantity`; `/cases/<case_id>/quantity.csv` lists every measured row with the quantity
+it would carry at the issued length.
+
+`app/ingest/measurement.py` reads `Mes-MCW(RE)` and `Abs-MCW(RE)` directly — BOQ items, TCS length
+blocks, printed length sums, Total / Say and the input rows — every value with its sheet and cell.
+`app/quantity/` re-measures each TCS row at the issued schedule length with Nos, width and depth held
+fixed (`derive.py`) and prices the change at the item's `RA` rate (`rates.py`; no other rate source).
+Earthen-drain blocks are a constant share (0.45 / 0.55) of the sheet's own length table, so the issued
+length is scaled by the same share.
+
+| Check | Result on the sample package |
+|---|---|
+| R-13 Mes-MCW(RE) TCS lengths vs issued TCS Schedule | 54,187.45 m vs 56,230 m; 12 of 19 codes short (every one negative), 7 exact; re-measured and priced at RA rates, Rs 5.15 Cr pending reconciliation. Worded with the structure-deduction explanation first |
+| I-15 one sheet, two length tables | item 11 (tack coat, RA 5.2.ii) uses the issued lengths on all 17 codes while items 1, 6–10, 12–14 reduce them; TCS-13A is 440 m in item 1 and 1,060 m in items 6–8, 15–17 |
+| I-16 printed length sum | 53,721.45 m printed in items 6–8, rows add to 54,901.45 m: the sum leaves out TCS-13B |
+| P-15 measurement → abstract → RA | 220 rows = Nos × L × W × D; 17/17 Say → abstract quantity, RA rate, amount = quantity × rate |
+| I-01 two earthwork totals in MCW VOL | cut 12,52,034.50 / 9,61,840.60, fill 17,31,082.90 / 20,67,173.75; the first pair matches the sheet's columns and feeds the BOQ; Rs 6.23 Cr at the lower excavation rate, Rs 6.70 Cr with cut split soil / rock as the BOQ splits it |
+
+`RA` has two columns headed RATE (C and H, differing on 99 of 166 rows). They no longer collide in the
+reader: a repeated header now carries its column (`RATE [col H]`). Every abstract uses column C, and so
+does every price here.
+
+Not built: Tier A earthwork from the profile band (the plan's stretch goal; Phase 0 correlation
++0.46 to +0.51 against the workbook's own areas, see build plan §8).
+
 Tests (the acceptance tests skip themselves when `samples/` is absent):
 
 ```
-.venv\Scripts\python -m pytest -s tests/test_day1_acceptance.py tests/test_day2_acceptance.py tests/test_day3_acceptance.py tests/test_day4_acceptance.py
+.venv\Scripts\python -m pytest -s tests/test_day1_acceptance.py tests/test_day2_acceptance.py tests/test_day3_acceptance.py tests/test_day4_acceptance.py tests/test_day5_acceptance.py
 .venv\Scripts\python -m pytest
 ```
 

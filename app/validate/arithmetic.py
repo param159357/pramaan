@@ -16,7 +16,9 @@ from app.validate.data import TableData, tables
 
 ADDITIVE = re.compile(r"(?i)length|nos|number|no_of|qty|quantity|trees|area|count|^total")
 NOT_ADDITIVE = re.compile(r"(?i)chainage|sr_no|width|height|skew|rate|speed|ch_from|ch_to|index|cum|span")
-SKIP_TYPES = {"TCS_SEGMENT", "COST_LINE", "EARTHWORK_STATION", "RATE_ITEM"}
+# measurement and abstract sheets have their own arithmetic (validate/quantity.py)
+SKIP_TYPES = {"TCS_SEGMENT", "COST_LINE", "EARTHWORK_STATION", "RATE_ITEM",
+              "MEASURE_ITEM", "MEASURE_ROW", "MEASURE_LENGTH_SUM", "MEASURE_INPUT", "BOQ_ITEM"}
 
 
 def _tol(v: float) -> float:

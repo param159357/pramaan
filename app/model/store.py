@@ -11,6 +11,7 @@ from app import config, db
 from app.drawings.load import DrawingResult, is_drawing, read_drawing
 from app.ingest.classify import classify_document
 from app.ingest.load import SourceRecord, load_records, records_from_tables
+from app.ingest.measurement import load_measurements
 from app.ingest.pdf import PdfResult, read_pdf
 from app.ingest.pptx import read_pptx
 from app.ingest.workbook import SheetProfile, Table, profile_workbook
@@ -53,9 +54,12 @@ def ingest_document(con: sqlite3.Connection, case_id: str, doc_id: str, validate
     stats: dict = {}
     try:
         if doc["kind"] == "xlsx":
-            profiles, _ = profile_workbook(doc["path"], doc_id)
+            profiles, sheet_rows = profile_workbook(doc["path"], doc_id)
             _store_profiles(con, doc_id, profiles)
             records, loaded = load_records(case_id, doc_id, profiles)
+            mrecs, mloaded = load_measurements(case_id, doc_id, sheet_rows)
+            records += mrecs
+            loaded += mloaded
             con.executemany("UPDATE sheets SET loaded=1 WHERE doc_id=? AND sheet=?", [(doc_id, s) for s in loaded])
             first_text = " ".join(p.sheet for p in profiles)
             stats.update(sheets=len(profiles), sheets_loaded=len(loaded))

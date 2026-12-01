@@ -209,6 +209,13 @@ def detect_tables(sheet: str, rows: dict[int, dict[int, Any]], doc_id: str = "do
             parent_col = max((h for h in head if h <= c), default=None)
             parent = head.get(c) if c in head else (head[parent_col] if parent_col and c in sub else None)
             headers[c] = _header_path(parent, sub.get(c))
+        # a repeated header ('RATE' in C and H of RA) would collide in a record's cells and the
+        # later column would silently replace the earlier one; the repeat carries its column
+        seen_h: set[str] = set()
+        for c in sorted(headers):
+            if headers[c] in seen_h:
+                headers[c] = f"{headers[c]} [col {get_column_letter(c)}]"
+            seen_h.add(headers[c])
         t = Table(table_id=f"{doc_id}:{sheet}:T{n}", sheet=sheet, header_rows=header_rows, headers=headers)
         j = _collect_records(t, rows, row_nos, j, header_rows[-1])
         _quarantine(t)

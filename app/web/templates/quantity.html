@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Quantity — {{ case.name }}{% endblock %}
+{% macro badge(o) %}{% if o %}<a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}"><span class="st {{ o.status }}">{{ o.status }}</span></a>{% else %}<span class="muted">not run</span>{% endif %}{% endmacro %}
+{% macro m(v) %}{% if v is none %}—{% elif v % 1 %}{{ '{:,.2f}'.format(v) }}{% else %}{{ '{:,.0f}'.format(v) }}{% endif %}{% endmacro %}
+{% block body %}
+<div class="viz-root">
+<h1>Quantity <small class="muted">exact arithmetic on the cost estimate's own measurement sheet · rates from the RA sheet only</small></h1>
+
+<h2>The TCS length table vs the issued TCS Schedule {{ badge(obs.get('R-13')) }}</h2>
+{% if r13 %}
+  <p class="lead"><b>Mes-MCW(RE)</b> generates every main-carriageway reconstruction quantity from a TCS-code length
+  table. Each code's length is compared with the sum of that code's segments in the issued TCS Schedule.</p>
+  <div class="tiles">
+    <div class="tile"><div class="tile-v">{{ m(r13.issued_m) }} m</div><div class="tile-l">issued TCS Schedule</div></div>
+    <div class="tile"><div class="tile-v">{{ m(r13.measured_m) }} m</div><div class="tile-l">Mes-MCW(RE), item {{ r13.table_item }}</div></div>
+    <div class="tile"><div class="tile-v">−{{ m(r13.shortfall_m) }} m</div><div class="tile-l">difference</div></div>
+    <div class="tile"><div class="tile-v">{{ r13.codes_differ }} / {{ r13.codes_exact }}</div><div class="tile-l">codes short / exact</div></div>
+  </div>
+  <table>
+    <thead><tr><th>TCS code</th><th class="num">Issued schedule (m)</th><th class="num">Segments</th><th class="num">Mes-MCW(RE) (m)</th><th class="num">Difference (m)</th><th class="bar-cell">Shortfall</th></tr></thead>
+    <tbody>{% for r in codes %}{% set d = r.difference_m or 0 %}
+      <tr class="{{ 'exact' if d == 0 else '' }}"><td class="mono">{{ r.code }}</td><td class="num">{{ m(r.issued_m) }}</td><td class="num">{{ r.segments }}</td>
+        <td class="num">{{ m(r.measured_m) }}</td><td class="num">{% if d %}<b>{{ m(d) }}</b>{% else %}0{% endif %}</td>
+        <td class="bar-cell"><div class="bar {{ 'zero' if d == 0 else '' }}"><span style="width:{{ (100 * (-d) / worst)|round(1) if d < 0 else 0 }}%"></span></div></td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td>Total</td><td class="num">{{ m(r13.issued_m) }}</td><td></td><td class="num">{{ m(r13.measured_m) }}</td><td class="num">−{{ m(r13.shortfall_m) }}</td><td></td></tr></tfoot>
+  </table>
+
+  <p class="note"><b>The likely innocent explanation, stated first.</b> {{ r13.explanation }}</p>
+
+  <h3>Every length block in the sheet</h3>
+  <table>
+    <thead><tr><th class="num">Item</th><th>Block</th><th>Printed over the lengths</th><th>Compared</th><th class="num">Codes</th><th class="num">Measured (m)</th><th class="num">Issued (m)</th><th class="num">Codes short</th><th>Codes not measured</th></tr></thead>
+    <tbody>{% for b in r13.blocks %}
+      <tr><td class="num">{{ b.item }}</td><td>{{ b.block or '—' }}</td><td>{{ b.basis or '—' }}</td>
+        <td>{% if b.comparison == 'share' %}share {{ b.share }} of the issued length{% elif b.comparison == 'direct' %}direct{% else %}<span class="muted">not compared</span>{% endif %}</td>
+        <td class="num">{{ b.codes }}</td><td class="num">{{ m(b.measured_m) }}</td><td class="num">{{ m(b.issued_m) }}</td>
+        <td class="num">{{ b.differing }}</td><td class="small">{{ b.not_measured|join(', ') if b.not_measured|length < 5 else b.not_measured|length ~ ' codes (rigid pavement only)' }}</td></tr>{% endfor %}</tbody>
+  </table>
+
+  <h3>Re-measured at the issued lengths, priced at the RA rate</h3>
+  <table>
+    <thead><tr><th class="num">Item</th><th>Description</th><th>RA ref.</th><th class="num">Quantity change</th><th>Unit</th><th class="num">RA rate</th><th class="num">Value</th></tr></thead>
+    <tbody>{% for v in r13['items'] %}
+      <tr class="{{ 'exact' if not v.rupees else '' }}"><td class="num">{{ v['item'] }}</td><td class="small">{{ v.description }}</td><td class="mono">{{ v.reference or '—' }}</td>
+        <td class="num">{{ '{:,.3f}'.format(v.quantity_change) if v.quantity_change is not none else '—' }}</td><td>{{ v.unit or '' }}</td>
+        <td class="num">{{ '{:,.2f}'.format(v.ra_rate) if v.ra_rate is not none else '—' }}</td>
+        <td class="num">{% if v.rupees %}{{ X.rupees(v.rupees) }}{% elif v.note %}<span class="muted">{{ v.note }}</span>{% else %}0{% endif %}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td></td><td colspan="5">Potential financial exposure pending reconciliation</td><td class="num">{{ X.crore(r13.priced_total_rs) }}</td></tr></tfoot>
+  </table>
+  <p class="small muted">Nos, width and depth held exactly as printed; only the length changes. Every row as CSV:
+    <a href="/cases/{{ case.case_id }}/quantity.csv">quantity.csv</a>. A reconciliation request, not a finding of excess.</p>
+{% else %}
+  <p class="muted">Needs the cost estimate workbook (Mes-MCW(RE), Abs-MCW(RE), RA) and the issued TCS Schedule in this case.</p>
+{% endif %}
+
+<h2>Consistency inside the measurement sheet</h2>
+<table>
+  <thead><tr><th>Check</th><th>Result</th><th>Status</th></tr></thead>
+  <tbody>{% for cid in ['I-15', 'I-16', 'P-15'] if obs.get(cid) %}{% set o = obs[cid] %}
+    <tr><td class="mono">{{ cid }}</td><td>{{ o.title }}<div class="small muted">{{ o.summary }}</div></td><td>{{ badge(o) }}</td></tr>{% endfor %}</tbody>
+</table>
+
+<h2>Two unreconciled earthwork totals {{ badge(obs.get('I-01')) }}</h2>
+{% if i01 %}
+  <table>
+    <thead><tr><th></th><th class="num">First total (cum)</th><th class="num">Second total (cum)</th><th class="num">Variance (cum)</th><th>Reconciles with the sheet's columns</th><th>Used by the BOQ</th><th>RA rate(s)</th></tr></thead>
+    <tbody>{% for c in i01.components %}
+      <tr><td><b>{{ c.kind|capitalize }}</b></td><td class="num">{{ X.indian(c.first) }}</td><td class="num">{{ X.indian(c.second) }}</td>
+        <td class="num"><b>{{ X.indian(c.variance) }}</b></td>
+        <td class="small">{% if c.reconciles_with_columns %}{{ X.indian(c.reconciles_with_columns) }} — {{ c.column_basis }}{% else %}neither{% endif %}</td>
+        <td class="num">{{ X.indian(c.used_by_boq) if c.used_by_boq else '—' }}</td>
+        <td class="small">{% for k in c.consumers %}{{ k.rate }} (RA {{ k.reference }}, item {{ k['item'] }}, share {{ k.share }}){% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endfor %}</tbody>
+  </table>
+  <div class="tiles">
+    <div class="tile"><div class="tile-v">{{ X.crore(i01.rupees_lower) }}</div><div class="tile-l">whole cut variance at the lower excavation rate</div></div>
+    <div class="tile"><div class="tile-v">{{ X.crore(i01.rupees_split) }}</div><div class="tile-l">cut split soil / rock as the measurement sheet splits it</div></div>
+  </div>
+  <p class="small muted">Potential financial exposure pending reconciliation, at the DPR's own RA rates. Say it as a reconciliation request, not a finding of excess.</p>
+{% else %}
+  <p class="muted">No duplicate totals found, or MCW VOL is not loaded.</p>
+{% endif %}
+</div>
+{% endblock %}

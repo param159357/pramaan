@@ -184,6 +184,45 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         return Response("\n".join(lines) + "\n", media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="{case_id}_profile.csv"'})
 
+    @app.get("/cases/{case_id}/quantity", response_class=HTMLResponse)
+    def quantity(request: Request, case_id: str):
+        """The quantity engine: Mes-MCW(RE) re-measured on the issued TCS lengths, and the earthwork totals."""
+        from app.quantity import exposure as X
+        from app.quantity.derive import analyse
+        c = con()
+        case = c.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
+        if not case:
+            raise HTTPException(404, "no such case")
+        obs = {o["check_id"]: o for o in c.execute(
+            "SELECT * FROM observations WHERE case_id=? AND check_id IN ('R-13','I-15','I-16','P-15','I-01')"
+            " ORDER BY status DESC", (case_id,))}
+        q = analyse(c, case_id)
+        r13 = json.loads(obs["R-13"]["detail"]) if "R-13" in obs else {}
+        i01 = json.loads(obs["I-01"]["detail"]) if "I-01" in obs else {}
+        codes = r13.get("codes", [])
+        worst = max((-(r["difference_m"] or 0) for r in codes), default=0) or 1
+        return templates.TemplateResponse(request, "quantity.html", dict(
+            case=case, q=q, obs=obs, r13=r13, i01=i01, codes=codes, worst=worst, X=X))
+
+    @app.get("/cases/{case_id}/quantity.csv")
+    def quantity_csv(case_id: str):
+        from app.quantity.derive import analyse
+        q = analyse(con(), case_id)
+        lines = ["boq_item,block,comparison,share,tcs_code,datum,measured_m,issued_m,difference_m,nos,width_m,"
+                 "depth_m,quantity_stated,quantity_at_issued_length,sheet,cell"]
+        for b in (q.blocks if q else []):
+            for cc in b.codes:
+                r = cc.row
+                now, full = r.recomputed(), r.recomputed(cc.issued)
+                lines.append(",".join(str(x) for x in (
+                    b.block.item, f'"{b.block.label or ""}"', b.kind, b.share, cc.code, "DESIGN", cc.stated,
+                    round(cc.issued, 4), round(cc.diff, 4), r.num("nos") if r.num("nos") is not None else "",
+                    r.num("width_m"), r.num("depth_m") if r.num("depth_m") is not None else "",
+                    r.num("quantity"), round(full, 4) if full is not None else "",
+                    r.attrs["length_m"]["sheet"], r.attrs["length_m"]["cell"])))
+        return Response("\n".join(lines) + "\n", media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{case_id}_quantity.csv"'})
+
     @app.get("/cases/{case_id}", response_class=HTMLResponse)
     def case_view(request: Request, case_id: str):
         s = store.case_summary(con(), case_id)
