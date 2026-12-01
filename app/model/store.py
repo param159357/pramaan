@@ -11,7 +11,7 @@ from app import config, db
 from app.drawings.load import DrawingResult, is_drawing, read_drawing
 from app.ingest.classify import classify_document
 from app.ingest.load import SourceRecord, load_records, records_from_tables
-from app.ingest.measurement import load_measurements
+from app.ingest.measurement import load_measurements, load_priced
 from app.ingest.pdf import PdfResult, read_pdf
 from app.ingest.pptx import read_pptx
 from app.ingest.workbook import SheetProfile, Table, profile_workbook
@@ -39,8 +39,20 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def stable_doc_id(con: sqlite3.Connection, case_id: str, filename: str) -> str:
+    """doc_id from the case and the filename, not a random uuid. doc_id prefixes every table_id,
+    record_id and assertion_id, and those feed sort orders, entity resolution and observation ids —
+    a random id made two ingests of the same files differ. A re-upload of the same name gets #2, #3…"""
+    base = "doc_" + hashlib.sha1(f"{case_id}|{filename}".encode()).hexdigest()[:10]
+    did, n = base, 1
+    while con.execute("SELECT 1 FROM documents WHERE doc_id=?", (did,)).fetchone():
+        n += 1
+        did = f"{base}_{n}"
+    return did
+
+
 def add_document(con: sqlite3.Connection, case_id: str, path: Path, filename: str | None = None) -> str:
-    did = new_id("doc")
+    did = stable_doc_id(con, case_id, filename or path.name)
     kind = path.suffix.lower().lstrip(".")
     con.execute("INSERT INTO documents(doc_id, case_id, filename, path, kind, sha256) VALUES (?,?,?,?,?,?)",
                 (did, case_id, filename or path.name, str(path), kind, sha256(path)))
@@ -60,6 +72,9 @@ def ingest_document(con: sqlite3.Connection, case_id: str, doc_id: str, validate
             mrecs, mloaded = load_measurements(case_id, doc_id, sheet_rows)
             records += mrecs
             loaded += mloaded
+            precs, ploaded = load_priced(case_id, doc_id, sheet_rows)
+            records += precs
+            loaded += [x for x in ploaded if x not in loaded]
             con.executemany("UPDATE sheets SET loaded=1 WHERE doc_id=? AND sheet=?", [(doc_id, s) for s in loaded])
             first_text = " ".join(p.sheet for p in profiles)
             stats.update(sheets=len(profiles), sheets_loaded=len(loaded))
@@ -74,6 +89,13 @@ def ingest_document(con: sqlite3.Connection, case_id: str, doc_id: str, validate
                 kinds[pg.kind] = kinds.get(pg.kind, 0) + 1
             stats.update(pages=len(dres.pages), page_kinds=kinds, hip_blocks=len(dres.hips),
                          profile_stations=len(dres.profile.stations))
+        elif doc["kind"] == "kmz":
+            from app.ingest.kmz import kmz_records, read_kmz
+            kres = read_kmz(doc["path"])
+            records = kmz_records(case_id, doc_id, kres)
+            first_text = kres.kml_name
+            stats.update(markers=len(kres.markers), unnamed_points=kres.unnamed_points,
+                         linestrings=kres.linestrings)
         elif doc["kind"] in ("pdf", "pptx"):
             res = read_pdf(doc["path"], doc_id) if doc["kind"] == "pdf" else read_pptx(doc["path"], doc_id)
             _store_pages(con, doc_id, res)
@@ -227,10 +249,10 @@ def case_summary(con, case_id: str) -> dict:
     case = con.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
     docs = con.execute("SELECT * FROM documents WHERE case_id=? ORDER BY uploaded_at", (case_id,)).fetchall()
     sheets = con.execute(
-        "SELECT s.* FROM sheets s JOIN documents d ON d.doc_id=s.doc_id WHERE d.case_id=? ORDER BY s.doc_id, sheet_index",
+        "SELECT s.* FROM sheets s JOIN documents d ON d.doc_id=s.doc_id WHERE d.case_id=? ORDER BY d.filename, sheet_index",
         (case_id,)).fetchall()
     tables = con.execute(
-        "SELECT t.* FROM sheet_tables t JOIN documents d ON d.doc_id=t.doc_id WHERE d.case_id=? ORDER BY t.doc_id, t.sheet",
+        "SELECT t.* FROM sheet_tables t JOIN documents d ON d.doc_id=t.doc_id WHERE d.case_id=? ORDER BY d.filename, t.sheet",
         (case_id,)).fetchall()
     by_type = con.execute(
         "SELECT entity_type, COUNT(*) n, SUM(n_assertions) na, SUM(CASE WHEN in_extent=0 THEN 1 ELSE 0 END) out_ext"

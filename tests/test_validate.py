@@ -137,7 +137,9 @@ def test_template_signals():
     hits = template.scan("4-L+PS of Bijni to Mandi section from existing Km 202.815 to Km 208.000 of NH-20")
     assert hits and hits[0][0] == "chainage range outside the project"
     assert template.scan("measured along the project stretch from Ch. 180+000 to Ch. 265+500")
-    assert template.scan("regression of vehicles of Assam with respect to NSDP")[0][0].startswith("another state")
+    # a growth-rate derivation naming another state is T-10 (validate/traffic.py), not template residue
+    assert not template.scan("regression of vehicles of Assam with respect to NSDP")
+    assert template.scan("as adopted on the Assam section of the corridor")[0][0].startswith("another state")
     # this project's own ranges, in either datum, are not residual text
     assert not template.scan("Design Ch. 116+670 to Design Ch. 172+900; existing km 118+745 to km 175+100")
     assert not template.scan("Gujarat and Maharashtra border")

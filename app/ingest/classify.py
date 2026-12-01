@@ -18,6 +18,7 @@ ROLES: list[tuple[str, str, re.Pattern]] = [(r, l, re.compile(p, re.I)) for r, l
     ("TRAFFIC", "Traffic Survey Report", r"traffic\s+survey"),
     ("PLAN_PROFILE", "Plan & Profile", r"plan\s*&\s*profile"),
     ("ROAD_FURNITURE", "Road Furniture Drawing", r"road\s+furniture"),
+    ("ALIGNMENT", "Alignment KMZ", r"\.kmz$"),
     ("TCS_DRAWINGS", "TCS drawings", r"\bTCS\b"),
 ]]
 

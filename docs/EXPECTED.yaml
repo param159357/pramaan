@@ -1,0 +1,375 @@
+# PRAMAAN — the answer sheet (PRAMAAN_BUILD_PLAN.md §6). 47 checks: 32 FIND, 15 PASS.
+#
+# Revised 01 Dec 2026 after verification against the documents (docs/T_CHECKS_VERIFIED.md):
+#   T-05 removed: the VDF table is correct (LCV 0.017 | Bus 6.528 | 2-Axle 2.009 | 3-Axle 2.997 |
+#        Multi Axle 7.294); "7.29 printed under 3-Axle" was a misreading.
+#   T-03 expected figure replaced by what the documents give (was "5 stretches, 2,967 m", unverified).
+#   T-08 moved FIND → PASS: the undeclared curve improvement is designed at 100 km/h, so no deviation is
+#        needed; reporting it would be a false finding.
+#   P-14 added: the divided-carriageway divergence is explained by the two flyovers.
+# Entries whose text differs from the plan say so in a `note`.
+#
+# Every entry copies its `check` and `expected` text from the build plan, unchanged.
+# `kind`    FIND = the check must report this specific discrepancy; PASS = it must pass cleanly.
+# `probe`   how `python -m app.cli gate` reads the answer from the stored observations:
+#   code_check   the check_id(s) the code emits for this check (code ids are not always plan ids)
+#   status       the observation status that counts as the expected answer: finding | pass
+#   select       optional regex on the title, to pick the right observation(s)
+#   min_count    how many selected observations must have `status` (default 1)
+#   all_status   every selected observation must have `status`
+#   require      regexes over title + summary + detail; every one must match (the expected figures)
+# An entry with no probe has no check in the code and reports NOT_IMPLEMENTED — never PASS.
+
+checks:
+
+# ---- 6.1 Reconciliation — expected to FIND -------------------------------------------------
+- id: R-01
+  kind: FIND
+  check: "TCS segmentation: Schedule B vs TCS Schedule vs cost estimate"
+  expected: "126/126 agree; 0/127 boundaries shared with the workbook"
+  probe:
+    code_check: R-01
+    status: finding
+    require: ['126 of 126', '0 of 127 boundary']
+- id: R-02
+  kind: FIND
+  check: "Terrain class: DPR + Schedule D vs cost estimate"
+  expected: '"Plain and Rolling" vs 53/53 "Plain"'
+- id: R-03
+  kind: FIND
+  check: "Minor bridge count across four sources"
+  expected: "26 / 26 / 30 / 15"
+- id: R-04
+  kind: FIND
+  check: "Existing structures: Schedule A vs DPR"
+  expected: "minor bridges 20 vs 21"
+- id: R-05
+  kind: FIND
+  check: "Project extent"
+  expected: "172+900 vs 172+898"
+- id: R-06
+  kind: FIND
+  check: "Cost: DPR Table 10-1 vs workbook RECAP"
+  expected: "3 sub-estimates differ, civil total Rs 7.28 lakh"
+  probe:
+    code_check: R-06
+    status: finding
+    select: 'RECAP.*DPR|DPR.*RECAP'
+    # 3 sub-estimates + the civil total = 4 differing lines; 7.28 lakh = Rs 7,27,911 exactly
+    require: ['\b4 of \d+ cost lines differ', 'Grade Separated', 'Junction Development', 'Bus Bay',
+              'Total Civil Cost', '"diff_rs": -?727911\b']
+- id: R-07
+  kind: FIND
+  check: "Survey chainage vs coordinate"
+  expected: "TVC-2 stated 164+000, coordinate gives ~172+300"
+- id: R-08
+  kind: FIND
+  check: "Axle load survey location"
+  expected: '"near Netrang" vs "Ch 121+150 near Sagbara"'
+- id: R-09
+  kind: FIND
+  check: "LVUP chainage and skew: Schedule B vs DPR T6-11"
+  expected: "136+310/136+305, 140+310/140+305, skew 20°/–"
+- id: R-10
+  kind: FIND
+  check: "Major bridge inside one schedule"
+  expected: "147+960 vs 147+970"
+- id: R-11
+  kind: FIND
+  check: "Curve TCS assignment: REF1 vs TCS Schedule"
+  expected: "29 of 71 disagree"
+- id: R-12
+  kind: FIND
+  check: "Superelevation for identical radius and speed"
+  expected: "4 radius/speed groups inconsistent"
+  probe:
+    code_check: R-12
+    status: finding
+    require: ['\b4 radius/speed groups']
+- id: R-13
+  kind: FIND
+  check: "`Mes-MCW(RE)` TCS length table vs the issued TCS Schedule"
+  expected: "54,187.45 m vs 56,230 m; 12 of 19 codes differ, 7 exact"
+  probe:
+    code_check: R-13
+    status: finding
+    require: ['54,187\.45', '56,230', '12 of 19', '7 exact']
+
+# ---- 6.2 Internal consistency — expected to FIND -------------------------------------------
+- id: I-01
+  kind: FIND
+  check: "Duplicate unlabelled totals in a sheet"
+  expected: "`MCW VOL` cut 1,252,034.5 / 961,840.6; fill 1,731,082.9 / 2,067,173.75 → Rs 6.23 Cr"
+  probe:
+    code_check: I-01
+    status: finding
+    # the title prints Indian grouping (12,52,034.50); the figures are matched in the detail JSON
+    require: ['MCW VOL', '"first": 1252034\.5', '"second": 961840\.6', '"first": 1731082\.9',
+              '"second": 2067173\.75', 'Rs 6\.23 Cr']
+- id: I-02
+  kind: FIND
+  check: "Printed formula vs computed value"
+  expected: '"(B+C+D+E)" gives 2,244.20 Cr, stated 1,252.58 Cr'
+  probe:
+    code_check: I-02
+    status: finding
+    select: '\(B\+C\+D\+E\) gives'
+    require: ['2,244\.20', '1,252\.58']
+- id: I-03
+  kind: FIND
+  check: "Same figure stated twice in one report"
+  expected: "DPR 1,252.68 Cr vs 1,252.58 Cr"
+- id: I-04
+  kind: FIND
+  check: "Counts across tables of one report"
+  expected: "box culverts 94 / 95 / 92"
+- id: I-05
+  kind: FIND
+  check: "Derived quantities across sections"
+  expected: "land 163.4213 Ha vs 137.2631 Ha; forest 80.6479 vs 60.0315 Ha"
+- id: I-06
+  kind: FIND
+  check: "Cross-reference resolution"
+  expected: "Table 6-16: 6 chainages unmatched, 8 structures absent, serial 10 missing"
+  note: "no cross-reference check in the code. C-01 (serial numbering) does report 'serial 10 absent' on DPR p37:T4 — one third of this entry, not the check."
+- id: I-07
+  kind: FIND
+  check: "Corrupt column detection"
+  expected: "`Fill Volume` sums to 4 bn; 158 consecutive identical values"
+- id: I-08
+  kind: FIND
+  check: "Column total vs row sum"
+  expected: "Schedule D 24,760 vs 24,756; Schedule C trees 4,051 vs 4,050"
+  probe:
+    code_check: A-02
+    status: finding
+    select: '24,760 ≠|4,051 ≠'
+    min_count: 2
+    require: ['24,760 ≠ Σ of \d+ rows 24,756 .*Schedule D', '4,051 ≠ Σ of \d+ rows 4,050 .*Schedule C']
+- id: I-09
+  kind: FIND
+  check: "Row self-consistency"
+  expected: "Schedule B slip road rows: span 1,310 vs 1,060; total 450 vs 400"
+- id: I-10
+  kind: FIND
+  check: "Span arithmetic"
+  expected: "3 × 35.35 = 106.05, printed 106.06"
+- id: I-11
+  kind: FIND
+  check: "Duplicate section identifiers"
+  expected: "(B), (C), (D) each used twice in RECAP"
+  probe:
+    code_check: I-11
+    status: finding
+    select: 'RECAP'
+    require: ['\(B\).*\(C\).*\(D\)']
+- id: I-12
+  kind: FIND
+  check: "BUC formula vs value"
+  expected: "`H*K3*2` printed, `H*K3` computed"
+
+# ---- 6.3 Technical validation — expected to FIND -------------------------------------------
+- id: T-01
+  kind: FIND
+  check: "Governing manual named consistently"
+  expected: "Schedule D body cites IRC:SP:73 (two-laning); its annexure cites IRC:SP:84 (four-laning)"
+  probe:
+    code_check: T-01
+    status: finding
+    require: ['IRC:SP:73', 'IRC:SP:84', 'referred to herein as the manual', 'referred to as Manual', 'four-laning']
+- id: T-02
+  kind: FIND
+  check: "Design speed across documents"
+  expected: '100 / 80 over 44% / 80–100 / "at least 80"'
+  probe:
+    code_check: T-02
+    status: finding
+    require: ['100 km/h', '44%', '80–100', 'at least 80']
+- id: T-03
+  kind: FIND
+  check: "Design speed on the alignment vs Schedule D"
+  expected: "5 stretches, 2,527 m designed at 80 km/h and not declared (Annexure-II on the design datum)"
+  note: "the plan said 2,967 m (unverified). The documents give 5 stretches and 9 curves; 2,527 m runs from the start of the first 80 km/h curve to the end of the last in each stretch (a lower bound). The datum is decided in code: 50/59 slow curves inside and 0/41 fast curves overlapping on the design reading, 31/59 and 16/41 on the existing reading."
+  probe:
+    code_check: T-03
+    status: finding
+    require: ['5 stretches, 2,527 m', '"slow_inside": 50', '"fast_overlapping": 0']
+- id: T-04
+  kind: FIND
+  check: "Superelevation vs IRC and vs peers"
+  expected: "§6.1 R-12; R=230 at the project minimum receives 5%"
+  probe:
+    code_check: T-04
+    status: finding
+    require: ['R = 230\b', '5(\.0)? ?%']
+- id: T-06
+  kind: FIND
+  check: "Text references a chainage outside the project"
+  expected: '"Ch. 180+000 to 265+500"'
+  note: "moved from TPL-01 (template text) to its own technical check. TPL-01 keeps the PATSC slide-1 range, which sits in another project's title (NH-20 Bijni–Mandi)."
+  probe:
+    code_check: T-06
+    status: finding
+    require: ['180\+000', '265\+500', 'Pavement Design Report']
+- id: T-07
+  kind: FIND
+  check: "Unit labels"
+  expected: "I in mm², Acs in mm³, k in MPa"
+  probe:
+    code_check: T-07
+    status: finding
+    require: ['Moment of Inertia of Dowel Bar I in mm2', 'Cross Sectional Area of Tie Bar Acs in mm3', 'K Value of Sub ?grade in MPa']
+- id: T-09
+  kind: FIND
+  check: "Live error cells"
+  expected: "52 (#N/A ×51, #VALUE! ×1)"
+  note: "52 is the Curve Report workbook. The Cost Estimate workbook adds 1,321 more (#REF! ×930, #N/A ×353, #DIV/0! ×38), reported as a second observation."
+  probe:
+    code_check: T-09
+    status: finding
+    select: 'Curve Report'
+    require: ['\b52 live error cells', '#N/A ×51', '#VALUE! ×1']
+
+# ---- 6.4 Must PASS --------------------------------------------------------------------------
+- id: P-01
+  kind: PASS
+  check: "Profile re-derived from the VCR vs the drawings"
+  expected: "2,643 stations, max 3 mm"
+  probe:
+    code_check: P-01
+    status: pass
+    all_status: true
+    # "max 3 mm" read as the bound: the largest residual must be at most 3 mm
+    require: ['2,643 stations', '"max_abs_mm": (?:[0-2](?:\.\d+)?|3(?:\.0+)?)[,}]']
+- id: P-02
+  kind: PASS
+  check: "Horizontal curve R ≥ R_min"
+  expected: "100/100 pass"
+  probe:
+    code_check: P-02
+    status: pass
+    all_status: true
+    require: ['100 of 100']
+- id: P-03
+  kind: PASS
+  check: "Vertical curve K ≥ K_min"
+  expected: "65 crests + 65 sags, all pass"
+  probe:
+    code_check: P-03
+    status: pass
+    all_status: true
+    require: ['65 crests and 65 sags']
+- id: P-04
+  kind: PASS
+  check: "Grade continuity"
+  expected: "131/131, zero breaks"
+  probe:
+    code_check: P-04
+    status: pass
+    all_status: true
+    require: ['131 of 131', 'zero breaks']
+- id: P-05
+  kind: PASS
+  check: "Drawing vs curve report: R and V"
+  expected: "72/72 exact"
+  probe:
+    code_check: P-05
+    status: pass
+    all_status: true
+    require: ['72 of 72']
+- id: P-06
+  kind: PASS
+  check: "Drawing vs drawing: HIP blocks"
+  expected: "97/97, zero differences"
+  probe:
+    code_check: P-06
+    status: pass
+    select: 'shared HIP blocks'
+    all_status: true
+    require: ['97 of 97']
+- id: P-07
+  kind: PASS
+  check: "Schedule B TCS vs issued TCS Schedule"
+  expected: "126/126 identical"
+  probe:
+    code_check: P-07
+    status: pass
+    all_status: true
+    require: ['126 of 126']
+- id: P-08
+  kind: PASS
+  check: "PATSC cost slides vs RECAP"
+  expected: "all 17 line items + total exact"
+  probe:
+    code_check: P-08
+    status: pass
+    all_status: true
+    require: ['PATSC', 'RECAP', 'all \d+ aligned cost lines agree']
+- id: P-09
+  kind: PASS
+  check: "Quantity × rate = amount"
+  expected: "128 rows, zero errors"
+  note: "the code reads every abstract-shaped sheet (18) and finds 150 rows with quantity, rate and amount all numeric (19 of them priced at zero). 128 is the Phase 0 count on an unknown basis; the probe requires zero errors, not the row count."
+  probe:
+    code_check: P-09
+    status: pass
+    all_status: true
+    require: ['zero errors']
+- id: P-10
+  kind: PASS
+  check: "Signage subtotals"
+  expected: "all 10 correct"
+  probe:
+    code_check: P-10
+    status: pass
+    all_status: true
+    require: ['all 10 category totals', '"printed": 529', '"printed": 487', '"printed": 550', '"printed": 454']
+- id: P-11
+  kind: PASS
+  check: "Chainage invariants"
+  expected: "existing + reverse = 90,000 on 15/15"
+  probe:
+    code_check: P-11
+    status: pass
+    select: '^Existing'
+    all_status: true
+    require: ['= 90,000 on 15/15']
+- id: P-12
+  kind: PASS
+  check: "Alignment length from coordinates"
+  expected: "56,223 m vs 56,228 m chainage span (0.009%)"
+  note: "56,223 m is the mean-Earth-sphere (haversine) length, which is how Phase 0 computed it; the WGS84 ellipsoid gives 56,238 m (+0.018%). Both are in the observation's detail."
+  probe:
+    code_check: P-12
+    status: pass
+    all_status: true
+    require: ['"length_sphere_m": 5622[2-4]\.', '"chainage_span_m": 56228\b', '0\.009%']
+- id: P-13
+  kind: PASS
+  check: "Interval contiguity"
+  expected: "0 gaps / 0 overlaps in three independent schedules"
+  probe:
+    code_check: P-13
+    status: pass
+    all_status: true
+    min_count: 3
+- id: T-08
+  kind: PASS
+  check: "Curve improvement vs deviation schedule"
+  expected: "8 Schedule B curve improvements: 7 inside declared 80 km/h sections; 159+670–159+830 outside, designed at 100 km/h (R 400 m ≥ 360 m)"
+  note: "plan said FIND 'curve 159+670–159+830 not declared'. True of the text, but the alignment designs that curve at 100 km/h, so Schedule D need not declare it; moved to PASS."
+  probe:
+    code_check: T-08
+    status: pass
+    all_status: true
+    require: ['7 of 8', '159\+670', '100 km/h']
+- id: P-14
+  kind: PASS
+  check: "Divided-carriageway profile divergence explained by the structure record"
+  expected: "p36 7,840 mm, p37 4,279 mm from the VCR, only at the flyovers 121+325 and 149+000"
+  note: "code id P-16 (P-14 is taken in code by the gradient check)."
+  probe:
+    code_check: P-16
+    status: pass
+    all_status: true
+    require: ['p36 7,840 mm', 'p37 4,279 mm', '121\+325', '149\+000']

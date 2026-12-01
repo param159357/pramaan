@@ -5,6 +5,9 @@
   validate <case_id> [--all]      re-run every check and print the observations
   explore <case_id> [--type T]    print the model explorer: entities by chainage
   entity <case_id> <entity_key>   every assertion of one entity with sheet and cell
+  gate [--case ID] [--expected Y]  the 47-check answer sheet (docs/EXPECTED.yaml), one line per check
+  report [--case ID] --out F       every observation as normalised JSON, for determinism diffs
+  export-findings [--case ID]      every finding as CSV for hand adjudication (verdict/reason blank)
 """
 from __future__ import annotations
 
@@ -24,13 +27,38 @@ def cmd_init_db(args) -> int:
     return 0
 
 
+SUPPORTED = (".xlsx", ".pdf", ".pptx", ".kmz")
+
+
+def _case_arg(args) -> str:
+    case = getattr(args, "case_opt", None) or getattr(args, "case", None)
+    if not case:
+        raise SystemExit("a case id is required (positional or --case)")
+    return case
+
+
 def cmd_ingest(args) -> int:
     db.init_db(args.db)
     con = db.connect(args.db)
-    srcs = [Path(f) for f in args.files]
+    srcs: list[Path] = []
+    for f in args.files:
+        p = Path(f)
+        if p.is_dir():   # a folder: every file in it, in name order so two runs ingest identically
+            for c in sorted(p.iterdir(), key=lambda x: x.name.lower()):
+                if not c.is_file():
+                    continue
+                if c.suffix.lower() in SUPPORTED:
+                    srcs.append(c)
+                else:
+                    print(f"  skipped {c.name}: no reader for {c.suffix or 'this file type'}")
+        else:
+            srcs.append(p)
     missing = [str(p) for p in srcs if not p.exists()]
     if missing:
         print(f"no such file: {', '.join(missing)}", file=sys.stderr)
+        return 2
+    if not srcs:
+        print("nothing to ingest", file=sys.stderr)
         return 2
     case_id = args.case or store.create_case(con, args.name or srcs[0].stem)
     if args.case and not con.execute("SELECT 1 FROM cases WHERE case_id=?", (case_id,)).fetchone():
@@ -53,8 +81,9 @@ def cmd_ingest(args) -> int:
 def cmd_validate(args) -> int:
     from app.validate.run import run_all
     con = db.connect(args.db)
-    print(run_all(con, args.case))
-    for o in store.list_observations(con, args.case, None if args.all else "finding"):
+    case = _case_arg(args)
+    print(run_all(con, case))
+    for o in store.list_observations(con, case, None if args.all else "finding"):
         flag = o["priority"] if o["status"] == "finding" else o["status"].upper()
         print(f"  {o['check_id']:7} {flag:11} {o['confidence_band']:6} {o['title']}")
     return 0
@@ -88,6 +117,56 @@ def cmd_entity(args) -> int:
     for a in assertions:
         print(f"  {a['sheet']}!{a['cell']:7} {a['attribute']:32} {str(a['value_raw'])[:40]:40} "
               f"norm={a['value_norm']} {a['unit'] or ''} datum={a['datum'] or '-'}")
+    return 0
+
+
+def _resolve_case(con, args) -> str:
+    """--case if given, else the database's only case."""
+    if args.case:
+        return args.case
+    ids = [r[0] for r in con.execute("SELECT case_id FROM cases ORDER BY case_id")]
+    if len(ids) != 1:
+        raise SystemExit(f"--case is required ({len(ids)} cases in the database: {', '.join(ids) or 'none'})")
+    return ids[0]
+
+
+def cmd_gate(args) -> int:
+    from app.gate import run_gate
+    con = db.connect(args.db)
+    case = _resolve_case(con, args)
+    results, summ = run_gate(con, case, args.expected)
+    for r in results:
+        print(f"{r.id:5} {r.kind:4}  expect {r.expected[:52]:52}  got {r.got[:90]:90}  {r.result}")
+    f, p = summ["FIND"], summ["PASS"]
+    ni = f["not_implemented"] + p["not_implemented"]
+    fail = f["failed"] + p["failed"]
+    print(f"SUMMARY  FIND {f['passed']}/{f['total']}   PASS {p['passed']}/{p['total']}   "
+          f"total {f['passed'] + p['passed']}/{f['total'] + p['total']}   "
+          f"(FAIL {fail}, NOT_IMPLEMENTED {ni})")
+    if args.out:
+        import json
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(dict(summary=summ, checks=[r.__dict__ for r in results]),
+                                             indent=2, ensure_ascii=False), encoding="utf-8")
+    return 0
+
+
+def cmd_report(args) -> int:
+    import json
+    from app.gate import report
+    con = db.connect(args.db)
+    rep = report(con, _resolve_case(con, args))
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(json.dumps(rep, indent=1, sort_keys=True, ensure_ascii=False), encoding="utf-8")
+    print(f"wrote {args.out}: {rep['counts']}")
+    return 0
+
+
+def cmd_export_findings(args) -> int:
+    from app.gate import export_findings
+    con = db.connect(args.db)
+    n = export_findings(con, _resolve_case(con, args), args.out)
+    print(f"wrote {args.out}: {n} findings")
     return 0
 
 
@@ -150,7 +229,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("key")
     p.set_defaults(fn=cmd_entity)
     p = sub.add_parser("validate")
-    p.add_argument("case")
+    p.add_argument("case", nargs="?")
+    p.add_argument("--case", dest="case_opt")
     p.add_argument("--all", action="store_true", help="include passing and unevaluable checks")
     p.set_defaults(fn=cmd_validate)
     p = sub.add_parser("handcheck")
@@ -158,6 +238,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--fixture", default=str(config.ROOT / "tests" / "fixtures" / "resolution_handcheck.csv"))
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_handcheck)
+    p = sub.add_parser("gate", help="run the 47-check answer sheet against a case")
+    p.add_argument("--case")
+    p.add_argument("--expected", default=str(config.ROOT / "docs" / "EXPECTED.yaml"))
+    p.add_argument("--out", help="also write the results as JSON")
+    p.set_defaults(fn=cmd_gate)
+    p = sub.add_parser("report", help="every observation as normalised JSON (for determinism diffs)")
+    p.add_argument("--case")
+    p.add_argument("--out", required=True)
+    p.set_defaults(fn=cmd_report)
+    p = sub.add_parser("export-findings", help="one CSV row per finding for adjudication")
+    p.add_argument("--case")
+    p.add_argument("--out", default=str(config.ROOT / "out" / "adjudication.csv"))
+    p.set_defaults(fn=cmd_export_findings)
     args = ap.parse_args(argv)
     return args.fn(args)
 

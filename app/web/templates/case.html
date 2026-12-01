@@ -16,7 +16,8 @@
 <section>
   <h2>Observations <small class="muted"><a href="/cases/{{ case.case_id }}/findings">{{ obs_counts.get('finding', 0) }} findings</a> ·
     <a href="/cases/{{ case.case_id }}/findings?status=pass">{{ obs_counts.get('pass', 0) }} passing checks</a> ·
-    <a href="/cases/{{ case.case_id }}/findings?status=unevaluable">{{ obs_counts.get('unevaluable', 0) }} not evaluable</a></small></h2>
+    <a href="/cases/{{ case.case_id }}/findings?status=unevaluable">{{ obs_counts.get('unevaluable', 0) }} not evaluable</a> ·
+    <a href="/cases/{{ case.case_id }}/findings?status=note">{{ obs_counts.get('note', 0) }} notes</a></small></h2>
   <table><tbody>{% for o in top %}
     <tr><td class="mono">{{ o.check_id }}</td><td><span class="pri {{ o.priority|lower }}">{{ o.priority }}</span></td>
         <td><a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a></td></tr>

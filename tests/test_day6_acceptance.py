@@ -75,7 +75,8 @@ def test_exports(env):
     client, case_id, con = env
     x = client.get(f"/cases/{case_id}/export.xlsx")
     wb = load_workbook(io.BytesIO(x.content))
-    assert wb.sheetnames == ["Case", "Findings", "Passing checks", "Not evaluable", "Evidence", "Coverage"]
+    assert wb.sheetnames == ["Case", "Findings", "Passing checks", "Not evaluable", "Looked at, not reported",
+                             "Evidence", "Coverage"]
     n = con.execute("SELECT COUNT(*) FROM observations WHERE case_id=? AND status='finding'", (case_id,)).fetchone()[0]
     assert wb["Findings"].max_row == n + 1
     p = client.get(f"/cases/{case_id}/export.pdf")

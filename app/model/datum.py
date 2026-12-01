@@ -68,3 +68,28 @@ class DatumMap:
         if k is None:
             return None
         return ch + reverse == k
+
+
+class DatumUnknown(LookupError):
+    """No datum_map can carry this chainage to the design datum. Raised, never passed through."""
+
+
+def _seed_map(project: str) -> DatumMap:
+    from app import config
+    if project != config.PROJECT_CODE:
+        raise DatumUnknown(f"no datum anchors seeded for project {project!r}")
+    return DatumMap(config.DATUM_SEED)
+
+
+def to_design(ch: int | float, datum: str, project: str | None = None,
+              dmap: DatumMap | None = None) -> int:
+    """A chainage on any datum, on the design datum. Raises DatumUnknown when it cannot be done
+    (unseeded project, unknown datum, or outside the anchored span) instead of returning the input."""
+    from app import config
+    if datum == config.DATUM_DESIGN:
+        return int(round(ch))
+    m = dmap or _seed_map(project or config.PROJECT_CODE)
+    out = m.convert(int(round(ch)), datum, config.DATUM_DESIGN)
+    if out is None:
+        raise DatumUnknown(f"{ch} on datum {datum!r} has no anchored conversion to {config.DATUM_DESIGN}")
+    return out

@@ -272,7 +272,11 @@ def rule_self_validation(ks: list[dict], rs: list[dict]) -> list[Observation]:
     if own:
         out.append(Observation(
             check_id="I-14", family="internal", status=FINDING,
-            title=(f"Curve Report states the minimum radius of another design speed on {len(own)} curve(s)"),
+            title=("Curve Report: " + "; ".join(
+                f"curve at {r['pi']} designed at {r['speed']} km/h (R {r['radius']:g} m) states minimum "
+                f"{r['stated_min']:g} m — the {by_value[r['stated_min']]} km/h minimum; the {r['speed']} km/h "
+                f"minimum is {irc.R_MIN_ABS[r['speed']]:g} m" for r in own[:2])
+                + (f" (+{len(own) - 2} more)" if len(own) > 2 else "")),
             summary="; ".join(
                 f"{r['pi']}: designed at {r['speed']} km/h (R {r['radius']:g} m) but its stated minimum "
                 f"{r['stated_min']:g} m is the {by_value[r['stated_min']]} km/h minimum" for r in own[:6])

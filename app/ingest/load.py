@@ -136,6 +136,13 @@ def _where(t: Table) -> str:
     return t.sheet or t.table_id.split(":", 1)[1]
 
 
+def _pos_id(doc_id: str, t: Table, row_no: int) -> str:
+    """A row's position as its identity of last resort — scoped to its document. Unscoped, row 2 of
+    'p59:T1' in the Pavement Design Report and row 2 of 'p59:T1' in Schedule B were one entity and
+    their lengths were compared (380 vs 850)."""
+    return f"{doc_id}/{_where(t)} r{row_no}"
+
+
 def _find_col(t: Table, patterns: list[str]) -> str | None:
     names = list(t.headers.values())
     for p in patterns:
@@ -246,7 +253,7 @@ def _primary_records(case_id: str, doc_id: str, t: Table, spec: SheetSpec) -> li
             tcs = r.cells.get(_find_col(t, [r"^TCS\s+No\.?$"]) or "")
             label = norm_value(tcs.value) if tcs else None
             if ch_from is None or ch_to is None:
-                local_id = f"{_where(t)} r{r.row_no}"
+                local_id = _pos_id(doc_id, t, r.row_no)
         elif spec.mode == "point":
             datum = config.DATUM_DESIGN
             ch_from = parse_chainage(r.cells[ch_col].value) if ch_col in r.cells else None
@@ -262,12 +269,12 @@ def _primary_records(case_id: str, doc_id: str, t: Table, spec: SheetSpec) -> li
                         break
                 etype = etype or norm_structure_type(r.group) or "STRUCTURE_UNKNOWN"
             if ch_from is None:
-                local_id = f"{_where(t)} r{r.row_no}"
+                local_id = _pos_id(doc_id, t, r.row_no)
         else:  # keyed
             if spec.entity_type == "COST_LINE":
-                local_id = _cost_line_id(t, r, id_cols) or f"{_where(t)} r{r.row_no}"
+                local_id = _cost_line_id(t, r, id_cols) or _pos_id(doc_id, t, r.row_no)
             else:
-                local_id = _keyed_id(r, id_cols) or f"{_where(t)} r{r.row_no}"
+                local_id = _keyed_id(r, id_cols) or _pos_id(doc_id, t, r.row_no)
             label = _first_text(r)
         if spec.mode == "point" and spec.require_ch and ch_from is None:
             continue
@@ -358,7 +365,7 @@ def records_from_tables(case_id: str, doc_id: str, tables: list[Table], extracto
             rec.extractor = ext
             rec.confidence = 1.0 if verified.get(rec.row_no, True) else 0.85
             if spec is GENERIC_SPEC and rec.entity_type != "TABLE_TOTAL":
-                rec.local_id = f"{_where(t)} r{rec.row_no}"
+                rec.local_id = _pos_id(doc_id, t, rec.row_no)
             for a in rec.assertions:
                 a["extractor"], a["confidence"] = rec.extractor, rec.confidence
         out.extend(recs)

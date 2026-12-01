@@ -1,0 +1,48 @@
+R-01  FIND  expect 126/126 agree; 0/127 boundaries shared with the work  got TCS segmentation: Cost Estimate · TCS Schedule shares 0 of 127 bounda…                      PASS
+R-02  FIND  expect "Plain and Rolling" vs 53/53 "Plain"                  got no check in code                                                                            NOT_IMPLEMENTED
+R-03  FIND  expect 26 / 26 / 30 / 15                                     got no check in code                                                                            NOT_IMPLEMENTED
+R-04  FIND  expect minor bridges 20 vs 21                                got no check in code                                                                            NOT_IMPLEMENTED
+R-05  FIND  expect 172+900 vs 172+898                                    got no check in code                                                                            NOT_IMPLEMENTED
+R-06  FIND  expect 3 sub-estimates differ, civil total Rs 7.28 lakh      got Cost Estimate · RECAP (EPC) and DPR Main Report · p51:T1: 4 of 20 cos…                      PASS
+R-07  FIND  expect TVC-2 stated 164+000, coordinate gives ~172+300       got no check in code                                                                            NOT_IMPLEMENTED
+R-08  FIND  expect "near Netrang" vs "Ch 121+150 near Sagbara"           got no check in code                                                                            NOT_IMPLEMENTED
+R-09  FIND  expect 136+310/136+305, 140+310/140+305, skew 20°/–          got no check in code                                                                            NOT_IMPLEMENTED
+R-10  FIND  expect 147+960 vs 147+970                                    got no check in code                                                                            NOT_IMPLEMENTED
+R-11  FIND  expect 29 of 71 disagree                                     got no check in code                                                                            NOT_IMPLEMENTED
+R-12  FIND  expect 4 radius/speed groups inconsistent                    got Same radius and design speed, different superelevation: 4 radius/spee…                      PASS
+R-13  FIND  expect 54,187.45 m vs 56,230 m; 12 of 19 codes differ, 7 ex  got Mes-MCW(RE) measures 54,187.45 m of carriageway against 56,230 m in t…                      PASS
+I-01  FIND  expect `MCW VOL` cut 1,252,034.5 / 961,840.6; fill 1,731,08  got Two unreconciled earthwork totals in MCW VOL: cut 12,52,034.50 / 9,61…                      PASS
+I-02  FIND  expect "(B+C+D+E)" gives 2,244.20 Cr, stated 1,252.58 Cr     got Printed formula (B+C+D+E) gives Rs 2,24…; Printed formula (B+C+D+E) gives Rs 2,24…          PASS
+I-03  FIND  expect DPR 1,252.68 Cr vs 1,252.58 Cr                        got no check in code                                                                            NOT_IMPLEMENTED
+I-04  FIND  expect box culverts 94 / 95 / 92                             got no check in code                                                                            NOT_IMPLEMENTED
+I-05  FIND  expect land 163.4213 Ha vs 137.2631 Ha; forest 80.6479 vs 6  got no check in code                                                                            NOT_IMPLEMENTED
+I-06  FIND  expect Table 6-16: 6 chainages unmatched, 8 structures abse  got no check in code                                                                            NOT_IMPLEMENTED
+I-07  FIND  expect `Fill Volume` sums to 4 bn; 158 consecutive identica  got no check in code                                                                            NOT_IMPLEMENTED
+I-08  FIND  expect Schedule D 24,760 vs 24,756; Schedule C trees 4,051   got Stated total 24,760 ≠ Σ of 14 rows 24,7…; Stated total 4,051 ≠ Σ of 69 rows 4,050…          PASS
+I-09  FIND  expect Schedule B slip road rows: span 1,310 vs 1,060; tota  got no check in code                                                                            NOT_IMPLEMENTED
+I-10  FIND  expect 3 × 35.35 = 106.05, printed 106.06                    got no check in code                                                                            NOT_IMPLEMENTED
+I-11  FIND  expect (B), (C), (D) each used twice in RECAP                got Section identifiers used twice: (i), (B…; Section identifiers used twice: (i), (B…          PASS
+I-12  FIND  expect `H*K3*2` printed, `H*K3` computed                     got no check in code                                                                            NOT_IMPLEMENTED
+T-01  FIND  expect Schedule D body cites IRC:SP:73 (two-laning); its an  got Schedule D defines “the Manual” as two different IRC manuals: IRC:SP:…                      PASS
+T-02  FIND  expect 100 / 80 over 44% / 80–100 / "at least 80"            got Design speed stated four ways: Schedule B 100 km/h except declared se…                      PASS
+T-03  FIND  expect 5 stretches, 2,527 m designed at 80 km/h and not dec  got 5 stretches, 2,527 m designed at 80 km/h and not declared in Schedule…                      PASS
+T-04  FIND  expect §6.1 R-12; R=230 at the project minimum receives 5%   got R = 230 m, the project's minimum radius at 80 km/h, receives 5.0% at …                      PASS
+T-06  FIND  expect "Ch. 180+000 to 265+500"                              got Text references a chainage outside the project: “Ch. 180+000 to Ch. 2…                      PASS
+T-07  FIND  expect I in mm², Acs in mm³, k in MPa                        got Unit labels that do not match the quantity's dimension — Pavement Des…                      PASS
+T-09  FIND  expect 52 (#N/A ×51, #VALUE! ×1)                             got 52 live error cells in Curve Report (#N/A ×51, #VALUE! ×1) across 2 s…                      PASS
+P-01  PASS  expect 2,643 stations, max 3 mm                              got Profile re-derived from 132 PVIs matches the drawn FRL at 2,643 stati…                      PASS
+P-02  PASS  expect 100/100 pass                                          got Horizontal curves: R ≥ R_min on 100 of 100 curves                                           PASS
+P-03  PASS  expect 65 crests + 65 sags, all pass                         got Vertical curves: K ≥ K_min on all 65 crests and 65 sags                                     PASS
+P-04  PASS  expect 131/131, zero breaks                                  got Grade continuity: 131 of 131 grades between PVIs, zero breaks                               PASS
+P-05  PASS  expect 72/72 exact                                           got Drawings and Curve Report agree on R and V at 72 of 72 matched HIPs                         PASS
+P-06  PASS  expect 97/97, zero differences                               got Plan & Profile and Road Furniture Drawing agree on 97 of 97 shared HI…                      PASS
+P-07  PASS  expect 126/126 identical                                     got Schedule B and TCS Schedule agree on 126 of 126 TCS intervals                               PASS
+P-08  PASS  expect all 17 line items + total exact                       got Cost Estimate · RECAP (HAM) and PATSC presentation · s25:T1: all 36 a…                      PASS
+P-09  PASS  expect 128 rows, zero errors                                 got Quantity × rate = amount on all 150 priced abstract rows, zero errors…                      PASS
+P-10  PASS  expect all 10 correct                                        got Road-sign subtotals: all 10 category totals equal the sum of their ro…                      PASS
+P-11  PASS  expect existing + reverse = 90,000 on 15/15                  got Existing + reverse chainage = 90,000 on 15/15 rows — Cost Estimate · …                      PASS
+P-12  PASS  expect 56,223 m vs 56,228 m chainage span (0.009%)           got Alignment length: 56,223 m from 564 marker coordinates vs 56,228 m ch…                      PASS
+P-13  PASS  expect 0 gaps / 0 overlaps in three independent schedules    got Interval contiguity and Length = To − F…; Interval contiguity and Length = To − F…; Interv  PASS
+T-08  PASS  expect 8 Schedule B curve improvements: 7 inside declared 8  got Curve improvements: 7 of 8 lie inside a declared 80 km/h section; 1 o…                      PASS
+P-14  PASS  expect p36 7,840 mm, p37 4,279 mm from the VCR, only at the  got Divided-carriageway sheets: profile departs from the VCR only at the …                      PASS
+SUMMARY  FIND 15/32   PASS 15/15   total 30/47   (FAIL 0, NOT_IMPLEMENTED 17)

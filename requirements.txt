@@ -10,3 +10,4 @@ httpx
 pdfplumber
 python-pptx
 pymupdf
+pyyaml

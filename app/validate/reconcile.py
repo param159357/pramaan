@@ -31,6 +31,8 @@ def entity_sweep(con, case_id: str) -> list[Observation]:
         " GROUP BY entity_key HAVING COUNT(DISTINCT doc_id) > 1", (case_id,))]
     if not multi:
         return []
+    fname = {r["doc_id"]: r["filename"] for r in con.execute(
+        "SELECT doc_id, filename FROM documents WHERE case_id=?", (case_id,))}
     by_entity: dict[str, dict[str, dict[str, dict]]] = defaultdict(lambda: defaultdict(dict))
     etype: dict[str, str] = {}
     q = ",".join("?" * len(multi))
@@ -44,7 +46,8 @@ def entity_sweep(con, case_id: str) -> list[Observation]:
     n_entities: dict[tuple, int] = defaultdict(int)
     first_key: dict[tuple, str] = {}
     for key, docs in by_entity.items():
-        for da, db in combinations(sorted(docs), 2):
+        # pair order by filename: the doc id is not an order (it was a random uuid per ingest)
+        for da, db in combinations(sorted(docs, key=lambda d: (fname.get(d, d), d)), 2):
             k = (etype[key], da, db)
             n_entities[k] += 1
             first_key.setdefault(k, key)
@@ -132,6 +135,8 @@ def _align(ta, tb):
         cra = round(va / 1e7, 2) if ua == "Rs" else round(va, 2)
         crb = round(vb / 1e7, 2) if ub == "Rs" else round(vb, 2)
         pairs.append(dict(a=da, b=best.text("description"), a_cr=cra, b_cr=crb, agree=abs(cra - crb) < 0.005,
+                          # exact rupee difference where both sides print rupees (not crores)
+                          diff_rs=round(va - vb) if ua == ub == "Rs" else None,
                           score=best_s, ev=[ev(ca), ev(cb)]))
     return pairs, unmatched
 
@@ -139,22 +144,26 @@ def _align(ta, tb):
 def cost_abstracts(con, case_id: str) -> list[Observation]:
     """Align each cost abstract with its best counterpart in another document; compare at 2 dp of a crore."""
     tabs = [t for t in tables(con, case_id, {"COST_LINE"}) if any(r.text("description") for r in t.rows)]
-    best: dict[str, tuple] = {}
+    # best counterpart of each table *within each other document*: (table_id, other doc_id) → entry.
+    # Ranked on aligned lines, then agreeing lines. One best overall dropped DPR Table 10-1, because
+    # RECAP (HAM)'s single best partner is the PATSC slide (36 agreeing lines against DPR's 14).
+    best: dict[tuple[str, str], tuple] = {}
     for ta, tb in combinations(tabs, 2):
         if ta.doc_id == tb.doc_id:
             continue
         pairs, unmatched = _align(ta, tb)
-        score = sum(p["agree"] for p in pairs)
-        for x in (ta, tb):
-            if x.table_id not in best or score > best[x.table_id][0]:
-                best[x.table_id] = (score, ta, tb, pairs, unmatched)
+        score = (len(pairs), sum(p["agree"] for p in pairs))
+        for x, other in ((ta, tb), (tb, ta)):
+            k = (x.table_id, other.doc_id)
+            if k not in best or score > best[k][0]:
+                best[k] = (score, ta, tb, pairs, unmatched)
     out, seen = [], set()
     for score, ta, tb, pairs, unmatched in best.values():
         k = (ta.table_id, tb.table_id)
         if k in seen or len(pairs) < 5:
             continue
-        # keep the pair only if it is the best counterpart for both tables
-        if best[ta.table_id][1:3] != (ta, tb) or best[tb.table_id][1:3] != (ta, tb):
+        # keep the pair only if each table is the other's best counterpart in its document
+        if best[(ta.table_id, tb.doc_id)][1:3] != (ta, tb) or best[(tb.table_id, ta.doc_id)][1:3] != (ta, tb):
             continue
         seen.add(k)
         diffs = [p for p in pairs if not p["agree"]]

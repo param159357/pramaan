@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS pages (
 CREATE TABLE IF NOT EXISTS observations (
   obs_id TEXT NOT NULL, case_id TEXT NOT NULL,
   check_id TEXT NOT NULL, family TEXT,
-  status TEXT NOT NULL,       -- 'finding' | 'pass' | 'unevaluable'
+  status TEXT NOT NULL,       -- 'finding' | 'pass' | 'unevaluable' | 'note'
   title TEXT, summary TEXT,
   impact TEXT,                -- SAFETY_CRITICAL | CONTRACTUAL | QUANTITY | FINANCIAL | DOCUMENTATION
   priority TEXT,              -- CRITICAL | MAJOR | MINOR | INFO
@@ -122,6 +122,9 @@ CREATE TABLE IF NOT EXISTS observations (
   datum TEXT,                 -- required whenever the observation cites chainage
   detail TEXT,                -- JSON: tables and figures for the page
   evidence TEXT,              -- JSON list of {doc_id, doc, sheet, cell, page_no, bbox, value, note}
+  severity TEXT,              -- findings only: CRITICAL | MAJOR | MINOR | ADVISORY (NHAI's named field)
+  code_clause TEXT,           -- the IRC / MoRTH / contract clause the check rests on, where there is one
+  suggested_action TEXT,      -- what the appraising officer does next, one line
   PRIMARY KEY (case_id, obs_id)
 );
 """
@@ -130,6 +133,9 @@ MIGRATIONS = [
     "ALTER TABLE documents ADD COLUMN role TEXT",
     "ALTER TABLE documents ADD COLUMN role_label TEXT",
     "ALTER TABLE sheet_tables ADD COLUMN pages TEXT",
+    "ALTER TABLE observations ADD COLUMN severity TEXT",
+    "ALTER TABLE observations ADD COLUMN code_clause TEXT",
+    "ALTER TABLE observations ADD COLUMN suggested_action TEXT",
 ]
 
 

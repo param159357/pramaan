@@ -283,3 +283,49 @@ def load_measurements(case_id: str, doc_id: str, rows_by_sheet: dict[str, Rows])
                 loaded.append(abs_sheet)
                 recs.extend(got)
     return recs, loaded
+
+
+# ---- priced rows: every abstract-shaped sheet, for quantity × rate = amount (P-09) --------------
+
+PRICED_HEAD = {"quantity": r"^(Quantity|QTY)\.?$", "rate": r"^Rate$", "amount": r"^Amount$"}
+
+
+def is_column_numbering(cells: dict[int, Any]) -> bool:
+    """1 | 2 | 3 … printed under a header — rising small integers from 1, gaps allowed
+    ('1 2 3 4 5 7 8' in Abs-Furniture skips the 'Per' column). Phase 0 FP-1: never data."""
+    vals = [cells[c] for c in sorted(cells)]
+    if len(vals) < 3 or not all(_num(v) is not None and float(v) == int(v) for v in vals):
+        return False
+    ints = [int(v) for v in vals]
+    return ints[0] == 1 and all(b > a for a, b in zip(ints, ints[1:])) and ints[-1] <= len(ints) + 3
+
+
+def load_priced(case_id: str, doc_id: str, rows_by_sheet: dict[str, Rows]) -> tuple[list[SourceRecord], list[str]]:
+    """A PRICED_ROW record for each row under a Quantity / Rate / Amount header whose three cells
+    are all numbers. Rows with an error cell (#REF!) in those columns are counted, not priced."""
+    recs: list[SourceRecord] = []
+    loaded: list[str] = []
+    for sheet in rows_by_sheet:
+        rows = rows_by_sheet[sheet]
+        hit = _find_header(rows, PRICED_HEAD)
+        if not hit:
+            continue
+        hr, col = hit
+        tid = f"{doc_id}:{sheet}:PRICED"
+        n = 0
+        for r in sorted(x for x in rows if x > hr):
+            cells = rows[r]
+            if is_column_numbering(cells):
+                continue
+            vals = {k: cells.get(c) for k, c in col.items()}
+            if any(_num(v) is None for v in vals.values()):
+                continue
+            rec = SourceRecord(f"{tid}:r{r}", "row", tid, sheet, r, "PRICED_ROW", None, None, None, None,
+                               f"{sheet}/r{r}", None)
+            for k, a, u in (("quantity", "quantity", None), ("rate", "rate", "Rs"), ("amount", "amount_rs", "Rs")):
+                _add(case_id, doc_id, rec, a, Cell(r, col[k], vals[k]), unit=u)
+            recs.append(rec)
+            n += 1
+        if n:
+            loaded.append(sheet)
+    return recs, loaded

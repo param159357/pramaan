@@ -4,13 +4,22 @@ A-01  Length = To − From on every interval row (tables other than TCS, which i
 A-02  A printed total equals the sum of the rows it closes: rows since the previous total,
       all rows above, or the previous sub-totals — whichever the layout implies.
 Cost abstracts are excluded from A-02: their totals carry formula labels (formula.py).
+
+Column type decides the tolerance — never a global threshold:
+  DERIVED  values computed by a factor and rounded to an integer per row (PCU, AADT, ESAL, VDF,
+           MSA …). Each row carries up to ±0.5 of rounding, so the total may differ from the sum
+           by up to rows × 0.5. Differences inside that are rounding: not findings, but recorded
+           per document as a 'note' observation, so it is visible that they were looked at.
+  EXACT    everything else — counts (trees, nos, vehicles) and measured lengths. Tolerance 0.
+A total row whose label names another measure ('Total PCU', 'Total CVPD') is not the sum of its
+column: it is a weighted or partial total, and is not compared.
 """
 from __future__ import annotations
 
 import re
 
 from app.observe import priority as P
-from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation, ev
+from app.observe.observation import FINDING, NOTE, PASS, UNEVALUABLE, Observation, ev
 from app.validate.completeness import table_extraction_gaps
 from app.validate.data import TableData, tables
 
@@ -22,7 +31,58 @@ SKIP_TYPES = {"TCS_SEGMENT", "COST_LINE", "EARTHWORK_STATION", "RATE_ITEM",
 
 
 def _tol(v: float) -> float:
+    """Implicit sub-total detection only (a row is a sub-total when it matches the rows above)."""
     return 0.5 if abs(v) >= 10 else 0.005
+
+
+DERIVED_RE = re.compile(r"(?i)pcu|aadt|annual[_ ]average[_ ]daily|average[_ ]daily[_ ]traffic|\besal\b|"
+                        r"\bvdf\b|\bmsa\b|factor|equivalent")
+# a total row naming another measure: weighted (PCU) or partial (commercial vehicles only)
+QUALIFIED_TOTAL_RE = re.compile(r"(?i)\btotal\s+(pcu|cvpd|cv\b|commercial|esal|msa|vdf|%|percent|average|mean)")
+EXACT_EPS = 1e-6          # float noise on decimal lengths; an exact column has no tolerance beyond this
+CAPTION_RE = re.compile(r"^\s*Table\s+[\dA-Z]+(?:[-.]\d+)*\b.*$", re.M)
+
+
+def caption(con, t: TableData) -> str:
+    """The 'Table N-N …' line printed above a PDF table, if any (it may name AADT or PCU)."""
+    if con is None:
+        return ""
+    pages = _pages(t)
+    if not pages:
+        return ""
+    row = con.execute("SELECT text FROM pages WHERE doc_id=? AND page_no=?", (t.doc_id, pages[0])).fetchone()
+    text = (row["text"] if row else "") or ""
+    first = next((h.split()[0] for h in t.headers.values() if h and h.split()), None)
+    # the header line itself (at a line start), not the word inside a sentence ('Locations')
+    m = re.search(r"(?m)^\s*" + re.escape(first) + r"\b", text) if first else None
+    stop = m.start() if m else len(text)
+    caps = [m for m in CAPTION_RE.finditer(text) if m.start() < stop]
+    return caps[-1].group(0).strip() if caps else ""
+
+
+def column_type(attr: str, cap: str = "") -> str:
+    return "DERIVED" if DERIVED_RE.search(attr) or DERIVED_RE.search(cap) else "EXACT"
+
+
+def tolerance(kind: str, n_rows: int) -> float:
+    return n_rows * 0.5 if kind == "DERIVED" else EXACT_EPS
+
+
+def _qualified(label: str) -> bool:
+    """Every 'Total …' on the row names another measure. 'Total CVPD' is; 'Total Nos. of Vehicle :
+    Total PCU' is not — that row closes a count column and a PCU column side by side."""
+    phrases = re.findall(r"(?i)\btotal\b[^:;|]*", label)
+    return bool(phrases) and all(QUALIFIED_TOTAL_RE.search(ph) for ph in phrases)
+
+
+def _measures(label: str, attr: str) -> bool:
+    """A 'Total PCU' row does close a column that is itself PCU."""
+    return any(m.group(1).lower() in attr.lower() for m in QUALIFIED_TOTAL_RE.finditer(label))
+
+
+def _total_label(r) -> str:
+    return " ".join(str(a["value_raw"]) for a in r.attrs.values()
+                    if a.get("value_raw") and r.num(a["attribute"]) is None)
 
 
 def length_rows(t: TableData) -> Observation | None:
@@ -118,7 +178,9 @@ def _mark_implicit_subtotals(rows, attrs) -> set[str]:
     return marked
 
 
-def column_totals(chain: list[TableData], con=None) -> list[Observation]:
+def column_totals(chain: list[TableData], con=None, sink: dict | None = None) -> list[Observation]:
+    """sink, when given, collects what was looked at and not reported: 'rounding' (DERIVED
+    differences inside rows × 0.5) and 'qualified' (labelled totals that are not column sums)."""
     t = chain[0]
     label = t.label if len(chain) == 1 else f"{t.label} (+{len(chain) - 1} continued)"
     rows = [r for tt in chain for r in tt.rows]
@@ -146,13 +208,24 @@ def column_totals(chain: list[TableData], con=None) -> list[Observation]:
                                         "recorded as extraction debt instead.",
                                 key=f"{t.table_id}:gaps", detail=dict(gaps=gaps, unconfirmed_rows=weak))]
     sub = _mark_implicit_subtotals(rows, attrs)
-    ok, bad = [], []
+    cap = caption(con, t)
+    kinds = {a: column_type(a, cap) for a in attrs}
+    qualified = [r for r in rows if r.kind == "total" and _qualified(_total_label(r))]
+    if sink is not None:
+        sink.setdefault("qualified", []).extend(
+            dict(table=label, row=r.row_no, label=_total_label(r),
+                 columns_not_compared=sorted(a for a in attrs if not _measures(_total_label(r), a)))
+            for r in qualified if any(not _measures(_total_label(r), a) for a in attrs))
+    qualified_ids = {r.record_id for r in qualified}
+    ok, bad, rounded = [], [], []
     for attr in sorted(attrs):
         prev_i = -1
         subtotals = []
         for i, r in enumerate(rows):
             if r.kind != "total" and r.record_id not in sub:
                 continue
+            if r.record_id in qualified_ids and not _measures(_total_label(r), attr):
+                continue   # 'Total PCU' under a vehicle-count column, 'Total CVPD': not this column's sum
             stated = r.num(attr)
             if stated is None:
                 prev_i = i
@@ -164,6 +237,8 @@ def column_totals(chain: list[TableData], con=None) -> list[Observation]:
             cands = {"rows since previous total": sum(section) if section else None,
                      "all rows above": sum(above) if above else None,
                      "previous sub-totals": sum(subtotals) if subtotals else None}
+            counts = {"rows since previous total": len(section), "all rows above": len(above),
+                      "previous sub-totals": len(subtotals)}
             prev_i = i
             subtotals.append(stated)
             if r.record_id in sub:
@@ -171,12 +246,21 @@ def column_totals(chain: list[TableData], con=None) -> list[Observation]:
             cands = {k: v for k, v in cands.items() if v is not None}
             if not cands:
                 continue
-            match = next((k for k, v in cands.items() if abs(v - stated) <= _tol(stated)), None)
-            if match:
-                ok.append((attr, r, stated, match))
+            kind = kinds[attr]
+            exact = next((k for k, v in cands.items() if abs(v - stated) <= EXACT_EPS), None)
+            within = next((k for k, v in cands.items() if abs(v - stated) <= tolerance(kind, counts[k])), None)
+            if exact:
+                ok.append((attr, r, stated, exact))
+            elif within:      # DERIVED only: an EXACT column's tolerance is EXACT_EPS
+                ok.append((attr, r, stated, within))
+                rounded.append(dict(table=label, attribute=attr, row=r.row_no, stated=stated,
+                                    computed=round(cands[within], 6), difference=round(stated - cands[within], 6),
+                                    rows=counts[within], tolerance=tolerance(kind, counts[within])))
             else:
                 k, v = min(cands.items(), key=lambda kv: abs(kv[1] - stated))
-                bad.append((attr, r, stated, v, k, len(section) or len(above)))
+                bad.append((attr, r, stated, v, k, counts[k] or len(section) or len(above)))
+    if sink is not None:
+        sink.setdefault("rounding", []).extend(rounded)
     out = []
     for attr, tr, stated, v, how, n in bad:
         out.append(Observation(
@@ -186,12 +270,14 @@ def column_totals(chain: list[TableData], con=None) -> list[Observation]:
                      f"{v:,.6g}, a difference of {stated - v:+,.6g}."),
             impact=P.QUANTITY, base_priority=P.MINOR, method="exact", key=f"{t.table_id}:{attr}:{tr.record_id}",
             detail=dict(attribute=attr, stated=stated, computed=v, basis=how, rows_summed=n,
+                        column_type=kinds[attr], tolerance=tolerance(kinds[attr], n), caption=cap,
                         tables=[x.label for x in chain]),
             evidence=[ev(tr.attrs[attr], note="stated total")]))
     if ok and not bad:
         out.append(Observation(
             check_id="A-02", family="internal", status=PASS,
-            title=f"All {len(ok)} printed totals equal the sum of their rows — {label}",
+            title=(f"All {len(ok)} printed totals equal the sum of their rows"
+                   + (f" ({len(rounded)} within DERIVED rounding)" if rounded else "") + f" — {label}"),
             summary="; ".join(f"{a}: {s:,.6g} ({how})" for a, tr, s, how in ok[:6]),
             method="exact", key=f"{t.table_id}:pass",
             detail=dict(totals=[dict(attribute=a, stated=s, basis=how) for a, tr, s, how in ok],
@@ -199,14 +285,48 @@ def column_totals(chain: list[TableData], con=None) -> list[Observation]:
     return out
 
 
+def rounding_notes(by_doc: dict[str, dict]) -> list[Observation]:
+    """One 'note' per document: what A-02 looked at and did not report, and why."""
+    out = []
+    for doc, sink in sorted(by_doc.items()):
+        rnd, qual = sink.get("rounding", []), sink.get("qualified", [])
+        if not rnd and not qual:
+            continue
+        tabs = sorted({x["table"] for x in rnd})
+        dist: dict[int, int] = {}
+        for x in rnd:
+            k = int(round(abs(x["difference"])))
+            dist[k] = dist.get(k, 0) + 1
+        within = " or ".join(f"±{k}" for k in sorted(dist) if k) or "±0"
+        parts = []
+        if rnd:
+            parts.append(f"{len(rnd)} rounding differences across {len(tabs)} tables, all within {within}, "
+                         f"suppressed as rounding")
+        if qual:
+            parts.append(f"{len(qual)} labelled totals not compared as column sums "
+                         f"({', '.join(sorted({q['label'] for q in qual}))})")
+        summary = ("DERIVED columns (PCU, AADT, ESAL, VDF, MSA …) are factored and rounded per row; a total may "
+                   "differ from the sum of its rows by up to rows × 0.5. Differences inside that tolerance are "
+                   "recorded here, not reported as findings. EXACT columns (counts, lengths) have no tolerance. "
+                   "Distribution of |difference|: " + ", ".join(f"{k}: {n}" for k, n in sorted(dist.items())) + "."
+                   if rnd else "Weighted or partial totals are not the sum of their column.")
+        out.append(Observation(
+            check_id="A-02", family="internal", status=NOTE, title=f"{doc}: " + "; ".join(parts),
+            summary=summary, method="exact", key=f"note:{doc}",
+            detail=dict(rounding=rnd, by_table={tb: sum(1 for x in rnd if x["table"] == tb) for tb in tabs},
+                        abs_difference_counts={str(k): n for k, n in sorted(dist.items())}, qualified_totals=qual)))
+    return out
+
+
 def run(con, case_id: str) -> list[Observation]:
     out = []
     tabs = [t for t in tables(con, case_id) if not ({r.entity_type for r in t.rows} & SKIP_TYPES)]
-    tabs.sort(key=lambda t: (t.doc_id, (_pages(t) or [0])[0], t.table_id))
+    tabs.sort(key=lambda t: (t.doc, t.doc_id, (_pages(t) or [0])[0], t.table_id))
     for t in tabs:
         o = length_rows(t)
         if o:
             out.append(o)
+    sinks: dict[str, dict] = {}
     for chain in chains(tabs):
-        out.extend(column_totals(chain, con))
-    return out
+        out.extend(column_totals(chain, con, sinks.setdefault(chain[0].doc, {})))
+    return out + rounding_notes(sinks)

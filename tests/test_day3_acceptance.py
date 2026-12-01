@@ -93,10 +93,16 @@ def test_p05_drawing_vs_curve_report_72_of_72(env):
     assert len(d["unmatched"]) == 26 and "all 26 carry transition spirals" in x["summary"]
 
 
-def test_overlapping_profile_sheets_disagree_on_sheet_6_and_8(env):
+def test_sheets_6_and_7_print_the_frl_in_the_egl_15m_bands(env):
+    # p6/p7 (divided carriageway): both 'EGL AT 15 M FROM CL' bands print the 'PRO. FRL AT RHS' values,
+    # 56/56, read from three different x positions. Reported as I-17; those bands are kept out of I-13,
+    # whose 24 'differences' against p5 and p8 were all differences against a copy of the FRL.
     _, case_id, con, _ = env
-    [x] = obs(con, case_id, "I-13", "finding")
-    assert "24 level readings differ" in x["title"] and "p5/p6" in x["title"] and x["datum"] == "DESIGN"
+    [d] = obs(con, case_id, "I-17", "finding")
+    assert "p6: EGL 15 m LHS = FRL at RHS (56/56), EGL 15 m RHS = FRL at RHS (56/56)" in d["title"]
+    assert "p7:" in d["title"] and d["datum"] == "DESIGN"
+    [x] = obs(con, case_id, "I-13", "pass")
+    assert "stations printed on two sheets carry identical levels" in x["title"]
 
 
 def test_evidence_viewer_highlights_the_stored_bbox(env):

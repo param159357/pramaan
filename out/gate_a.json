@@ -1,0 +1,347 @@
+{
+  "summary": {
+    "FIND": {
+      "total": 32,
+      "passed": 15,
+      "failed": 0,
+      "not_implemented": 17
+    },
+    "PASS": {
+      "total": 15,
+      "passed": 15,
+      "failed": 0,
+      "not_implemented": 0
+    }
+  },
+  "checks": [
+    {
+      "id": "R-01",
+      "kind": "FIND",
+      "expected": "126/126 agree; 0/127 boundaries shared with the workbook",
+      "got": "TCS segmentation: Cost Estimate · TCS Schedule shares 0 of 127 bounda…",
+      "result": "PASS"
+    },
+    {
+      "id": "R-02",
+      "kind": "FIND",
+      "expected": "\"Plain and Rolling\" vs 53/53 \"Plain\"",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "R-03",
+      "kind": "FIND",
+      "expected": "26 / 26 / 30 / 15",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "R-04",
+      "kind": "FIND",
+      "expected": "minor bridges 20 vs 21",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "R-05",
+      "kind": "FIND",
+      "expected": "172+900 vs 172+898",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "R-06",
+      "kind": "FIND",
+      "expected": "3 sub-estimates differ, civil total Rs 7.28 lakh",
+      "got": "Cost Estimate · RECAP (EPC) and DPR Main Report · p51:T1: 4 of 20 cos…",
+      "result": "PASS"
+    },
+    {
+      "id": "R-07",
+      "kind": "FIND",
+      "expected": "TVC-2 stated 164+000, coordinate gives ~172+300",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "R-08",
+      "kind": "FIND",
+      "expected": "\"near Netrang\" vs \"Ch 121+150 near Sagbara\"",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "R-09",
+      "kind": "FIND",
+      "expected": "136+310/136+305, 140+310/140+305, skew 20°/–",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "R-10",
+      "kind": "FIND",
+      "expected": "147+960 vs 147+970",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "R-11",
+      "kind": "FIND",
+      "expected": "29 of 71 disagree",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "R-12",
+      "kind": "FIND",
+      "expected": "4 radius/speed groups inconsistent",
+      "got": "Same radius and design speed, different superelevation: 4 radius/spee…",
+      "result": "PASS"
+    },
+    {
+      "id": "R-13",
+      "kind": "FIND",
+      "expected": "54,187.45 m vs 56,230 m; 12 of 19 codes differ, 7 exact",
+      "got": "Mes-MCW(RE) measures 54,187.45 m of carriageway against 56,230 m in t…",
+      "result": "PASS"
+    },
+    {
+      "id": "I-01",
+      "kind": "FIND",
+      "expected": "`MCW VOL` cut 1,252,034.5 / 961,840.6; fill 1,731,082.9 / 2,067,173.75 → Rs 6.23 Cr",
+      "got": "Two unreconciled earthwork totals in MCW VOL: cut 12,52,034.50 / 9,61…",
+      "result": "PASS"
+    },
+    {
+      "id": "I-02",
+      "kind": "FIND",
+      "expected": "\"(B+C+D+E)\" gives 2,244.20 Cr, stated 1,252.58 Cr",
+      "got": "Printed formula (B+C+D+E) gives Rs 2,24…; Printed formula (B+C+D+E) gives Rs 2,24…",
+      "result": "PASS"
+    },
+    {
+      "id": "I-03",
+      "kind": "FIND",
+      "expected": "DPR 1,252.68 Cr vs 1,252.58 Cr",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "I-04",
+      "kind": "FIND",
+      "expected": "box culverts 94 / 95 / 92",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "I-05",
+      "kind": "FIND",
+      "expected": "land 163.4213 Ha vs 137.2631 Ha; forest 80.6479 vs 60.0315 Ha",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "I-06",
+      "kind": "FIND",
+      "expected": "Table 6-16: 6 chainages unmatched, 8 structures absent, serial 10 missing",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "I-07",
+      "kind": "FIND",
+      "expected": "`Fill Volume` sums to 4 bn; 158 consecutive identical values",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "I-08",
+      "kind": "FIND",
+      "expected": "Schedule D 24,760 vs 24,756; Schedule C trees 4,051 vs 4,050",
+      "got": "Stated total 24,760 ≠ Σ of 14 rows 24,7…; Stated total 4,051 ≠ Σ of 69 rows 4,050…",
+      "result": "PASS"
+    },
+    {
+      "id": "I-09",
+      "kind": "FIND",
+      "expected": "Schedule B slip road rows: span 1,310 vs 1,060; total 450 vs 400",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "I-10",
+      "kind": "FIND",
+      "expected": "3 × 35.35 = 106.05, printed 106.06",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "I-11",
+      "kind": "FIND",
+      "expected": "(B), (C), (D) each used twice in RECAP",
+      "got": "Section identifiers used twice: (i), (B…; Section identifiers used twice: (i), (B…",
+      "result": "PASS"
+    },
+    {
+      "id": "I-12",
+      "kind": "FIND",
+      "expected": "`H*K3*2` printed, `H*K3` computed",
+      "got": "no check in code",
+      "result": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "T-01",
+      "kind": "FIND",
+      "expected": "Schedule D body cites IRC:SP:73 (two-laning); its annexure cites IRC:SP:84 (four-laning)",
+      "got": "Schedule D defines “the Manual” as two different IRC manuals: IRC:SP:…",
+      "result": "PASS"
+    },
+    {
+      "id": "T-02",
+      "kind": "FIND",
+      "expected": "100 / 80 over 44% / 80–100 / \"at least 80\"",
+      "got": "Design speed stated four ways: Schedule B 100 km/h except declared se…",
+      "result": "PASS"
+    },
+    {
+      "id": "T-03",
+      "kind": "FIND",
+      "expected": "5 stretches, 2,527 m designed at 80 km/h and not declared (Annexure-II on the design datum)",
+      "got": "5 stretches, 2,527 m designed at 80 km/h and not declared in Schedule…",
+      "result": "PASS"
+    },
+    {
+      "id": "T-04",
+      "kind": "FIND",
+      "expected": "§6.1 R-12; R=230 at the project minimum receives 5%",
+      "got": "R = 230 m, the project's minimum radius at 80 km/h, receives 5.0% at …",
+      "result": "PASS"
+    },
+    {
+      "id": "T-06",
+      "kind": "FIND",
+      "expected": "\"Ch. 180+000 to 265+500\"",
+      "got": "Text references a chainage outside the project: “Ch. 180+000 to Ch. 2…",
+      "result": "PASS"
+    },
+    {
+      "id": "T-07",
+      "kind": "FIND",
+      "expected": "I in mm², Acs in mm³, k in MPa",
+      "got": "Unit labels that do not match the quantity's dimension — Pavement Des…",
+      "result": "PASS"
+    },
+    {
+      "id": "T-09",
+      "kind": "FIND",
+      "expected": "52 (#N/A ×51, #VALUE! ×1)",
+      "got": "52 live error cells in Curve Report (#N/A ×51, #VALUE! ×1) across 2 s…",
+      "result": "PASS"
+    },
+    {
+      "id": "P-01",
+      "kind": "PASS",
+      "expected": "2,643 stations, max 3 mm",
+      "got": "Profile re-derived from 132 PVIs matches the drawn FRL at 2,643 stati…",
+      "result": "PASS"
+    },
+    {
+      "id": "P-02",
+      "kind": "PASS",
+      "expected": "100/100 pass",
+      "got": "Horizontal curves: R ≥ R_min on 100 of 100 curves",
+      "result": "PASS"
+    },
+    {
+      "id": "P-03",
+      "kind": "PASS",
+      "expected": "65 crests + 65 sags, all pass",
+      "got": "Vertical curves: K ≥ K_min on all 65 crests and 65 sags",
+      "result": "PASS"
+    },
+    {
+      "id": "P-04",
+      "kind": "PASS",
+      "expected": "131/131, zero breaks",
+      "got": "Grade continuity: 131 of 131 grades between PVIs, zero breaks",
+      "result": "PASS"
+    },
+    {
+      "id": "P-05",
+      "kind": "PASS",
+      "expected": "72/72 exact",
+      "got": "Drawings and Curve Report agree on R and V at 72 of 72 matched HIPs",
+      "result": "PASS"
+    },
+    {
+      "id": "P-06",
+      "kind": "PASS",
+      "expected": "97/97, zero differences",
+      "got": "Plan & Profile and Road Furniture Drawing agree on 97 of 97 shared HI…",
+      "result": "PASS"
+    },
+    {
+      "id": "P-07",
+      "kind": "PASS",
+      "expected": "126/126 identical",
+      "got": "Schedule B and TCS Schedule agree on 126 of 126 TCS intervals",
+      "result": "PASS"
+    },
+    {
+      "id": "P-08",
+      "kind": "PASS",
+      "expected": "all 17 line items + total exact",
+      "got": "Cost Estimate · RECAP (HAM) and PATSC presentation · s25:T1: all 36 a…",
+      "result": "PASS"
+    },
+    {
+      "id": "P-09",
+      "kind": "PASS",
+      "expected": "128 rows, zero errors",
+      "got": "Quantity × rate = amount on all 150 priced abstract rows, zero errors…",
+      "result": "PASS"
+    },
+    {
+      "id": "P-10",
+      "kind": "PASS",
+      "expected": "all 10 correct",
+      "got": "Road-sign subtotals: all 10 category totals equal the sum of their ro…",
+      "result": "PASS"
+    },
+    {
+      "id": "P-11",
+      "kind": "PASS",
+      "expected": "existing + reverse = 90,000 on 15/15",
+      "got": "Existing + reverse chainage = 90,000 on 15/15 rows — Cost Estimate · …",
+      "result": "PASS"
+    },
+    {
+      "id": "P-12",
+      "kind": "PASS",
+      "expected": "56,223 m vs 56,228 m chainage span (0.009%)",
+      "got": "Alignment length: 56,223 m from 564 marker coordinates vs 56,228 m ch…",
+      "result": "PASS"
+    },
+    {
+      "id": "P-13",
+      "kind": "PASS",
+      "expected": "0 gaps / 0 overlaps in three independent schedules",
+      "got": "Interval contiguity and Length = To − F…; Interval contiguity and Length = To − F…; Interval contiguity and Length = To − F…",
+      "result": "PASS"
+    },
+    {
+      "id": "T-08",
+      "kind": "PASS",
+      "expected": "8 Schedule B curve improvements: 7 inside declared 80 km/h sections; 159+670–159+830 outside, designed at 100 km/h (R 400 m ≥ 360 m)",
+      "got": "Curve improvements: 7 of 8 lie inside a declared 80 km/h section; 1 o…",
+      "result": "PASS"
+    },
+    {
+      "id": "P-14",
+      "kind": "PASS",
+      "expected": "p36 7,840 mm, p37 4,279 mm from the VCR, only at the flyovers 121+325 and 149+000",
+      "got": "Divided-carriageway sheets: profile departs from the VCR only at the …",
+      "result": "PASS"
+    }
+  ]
+}

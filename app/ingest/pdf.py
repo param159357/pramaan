@@ -50,12 +50,16 @@ def is_numeric_token(s: str) -> bool:
     return bool(NUM_RE.match(s) or CH_TOKEN_RE.match(s))
 
 
+CURRENCY_RE = re.compile(r"^(?:Rs\.?|INR|₹)\s*", re.I)
+
+
 def to_number(v: Any) -> float | None:
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return float(v)
     if v is None:
         return None
-    s = str(v).strip().replace(",", "")
+    # a currency marker in front ('Rs. 2,35,65,25,539' in DPR Table 10-1) is not part of the number
+    s = CURRENCY_RE.sub("", str(v).strip()).replace(",", "")
     if NUM_RE.match(s):
         try:
             return float(s)

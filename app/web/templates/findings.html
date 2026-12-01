@@ -3,7 +3,7 @@
 {% block body %}
 <h1>Observations</h1>
 <p class="tabs">
-  {% for s, label in [('finding', 'Findings'), ('pass', 'Passing checks'), ('unevaluable', 'Not evaluable'), ('all', 'All')] %}
+  {% for s, label in [('finding', 'Findings'), ('pass', 'Passing checks'), ('unevaluable', 'Not evaluable'), ('note', 'Looked at, not reported'), ('all', 'All')] %}
     <a href="?status={{ s }}" class="{% if s == status %}on{% endif %}">{{ label }}
       <span class="muted">{{ counts.get(s, 0) if s != 'all' else counts.values()|sum }}</span></a>
   {% endfor %}
@@ -18,7 +18,7 @@
       <td class="mono">{{ o.check_id }}</td>
       <td>{% if o.status == 'finding' %}<span class="pri {{ o.priority|lower }}">{{ o.priority }}</span>{% else %}<span class="st {{ o.status }}">{{ o.status }}</span>{% endif %}</td>
       <td>{{ o.confidence_band }} <span class="muted">{{ '%.2f' % o.confidence }}</span>{% if o.status == 'finding' and o.confidence_band != 'HIGH' %} <span class="warn">verify first</span>{% endif %}</td>
-      <td><a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a><div class="muted small">{{ o.summary[:260] }}{% if o.summary|length > 260 %}…{% endif %}</div></td>
+      <td><a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a><div class="muted small">{{ o.summary[:260] }}{% if o.summary|length > 260 %}…{% endif %}</div>{% if o.status == 'finding' %}<div class="small"><b>{{ o.severity }}</b>{% if o.code_clause %} · {{ o.code_clause }}{% endif %}{% if o.suggested_action %} · <i>{{ o.suggested_action }}</i>{% endif %}</div>{% endif %}</td>
       <td>{{ o.datum or '' }}</td>
     </tr>
   {% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</tbody>

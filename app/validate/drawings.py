@@ -8,7 +8,14 @@ P-05  Drawing vs Curve Report: each distinct HIP is matched to a Curve Report PI
       3 m are listed, not compared — for spiral-curve-spiral elements the Curve Report
       gives the PI of the circular arc, which is not the HIP of the whole element.
 I-13  Overlapping profile sheets: a station printed on two sheets must carry the same
-      levels on both.
+      levels on both. Only bands that pass the I-17 guard are compared.
+I-17  A profile band that repeats another band on the same sheet. Every value of one band
+      equal to another band's at every station (≥ 10 stations) means the band does not carry
+      its own quantity — on Plan & Profile p6 and p7 the two 'EGL AT 15 M FROM CL' bands print
+      the 'PRO. FRL AT RHS' values, 56 of 56. The reader reads the three columns from three
+      different x positions, so this is what the sheet prints, not a column read twice. Such a
+      band is reported here and is never compared with another sheet (I-13) — a difference
+      against a band that is a copy of the FRL is not a difference in ground levels.
 
 Numbers are compared as printed, allowing only for precision (55.000 = 55.00).
 """
@@ -44,7 +51,8 @@ def num(v) -> str | None:
 def _records(con, case_id: str, entity_type: str, labels: dict) -> dict[str, dict[str, dict[str, list[dict]]]]:
     """doc_id → record_id → attribute → assertions, first page first."""
     out: dict = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
-    for a in con.execute("SELECT * FROM assertions WHERE case_id=? AND entity_type=? ORDER BY doc_id, record_id,"
+    for a in con.execute("SELECT * FROM assertions WHERE case_id=? AND entity_type=?"
+                         " ORDER BY (SELECT filename FROM documents d WHERE d.doc_id=assertions.doc_id), record_id,"
                          " page_no, row_no", (case_id, entity_type)):
         a = dict(a)
         a["doc"] = labels.get(a["doc_id"], a["doc_id"])
@@ -206,8 +214,69 @@ def hip_vs_curve_report(con, case_id: str, labels: dict, hips: dict) -> list[Obs
         evidence=[e for _, h, c in diffs[:10] for e in (ev(h["radius_m"][0]), ev(c["radius"][0]))], **common)]
 
 
-def profile_repeats(con, case_id: str, labels: dict) -> list[Observation]:
+MIN_DUP_STATIONS = 10
+
+
+def duplicate_bands(con, case_id: str) -> dict[tuple[str, int], dict[str, tuple[str, int]]]:
+    """(doc_id, page) → {band: (band it repeats, stations)} for non-FRL bands that equal another
+    band at every station of the sheet."""
+    cols: dict[tuple[str, int], dict[str, dict[int, str]]] = defaultdict(lambda: defaultdict(dict))
+    for a in con.execute("SELECT doc_id, page_no, attribute, ch_from_m, value_norm FROM assertions"
+                         " WHERE case_id=? AND entity_type='PROFILE_STATION' AND attribute IN (%s)"
+                         % ",".join("?" * len(BANDS)), (case_id, *BANDS)):
+        cols[(a["doc_id"], a["page_no"])][a["attribute"]][a["ch_from_m"]] = a["value_norm"]
+    out: dict[tuple[str, int], dict[str, tuple[str, int]]] = {}
+    for key, bands in cols.items():
+        for x, y in combinations(sorted(bands), 2):
+            common = [c for c in bands[x] if c in bands[y]]
+            if len(common) < MIN_DUP_STATIONS or any(bands[x][c] != bands[y][c] for c in common):
+                continue
+            for b, other in ((x, y), (y, x)):
+                if b.startswith("frl"):               # an FRL is the band others may copy, not the copy
+                    continue
+                have = out.setdefault(key, {}).get(b)
+                # name the FRL as what the band repeats when it repeats one
+                if have is None or (other.startswith("frl") and not have[0].startswith("frl")):
+                    out[key][b] = (other, len(common))
+    return out
+
+
+def band_duplicates(con, case_id: str, labels: dict, dups: dict) -> list[Observation]:
+    by_doc: dict[str, list] = defaultdict(list)
+    for (doc_id, page), bands in sorted(dups.items(), key=lambda kv: (labels.get(kv[0][0], ""), kv[0][1])):
+        by_doc[doc_id].append((page, bands))
     out = []
+    for doc_id, pages in by_doc.items():
+        label = labels.get(doc_id, doc_id)
+        parts = []
+        for page, bands in pages:
+            # name each copied band once, against an FRL where it repeats one
+            parts.append(f"p{page}: " + ", ".join(
+                f"{BAND_LABEL[b]} = {BAND_LABEL[bands[b][0]]} ({bands[b][1]}/{bands[b][1]})" for b in sorted(bands)))
+        ev_rows = [dict(r) for r in con.execute(
+            "SELECT * FROM assertions WHERE case_id=? AND doc_id=? AND entity_type='PROFILE_STATION' AND page_no=?"
+            " AND attribute IN (%s) ORDER BY ch_from_m LIMIT 4" % ",".join("?" * len(BANDS)),
+            (case_id, doc_id, pages[0][0], *BANDS))]
+        for r in ev_rows:
+            r["doc"] = label
+        out.append(Observation(
+            check_id="I-17", family="internal", status=FINDING,
+            title=f"{label}: profile bands that repeat another band at every station — " + "; ".join(parts),
+            summary=("On these sheets the named bands print exactly the values of another band at every station. "
+                     "The three columns are read from three different x positions on the sheet, so this is the "
+                     "drawing's content, not a column read twice: the existing-ground bands carry the finished road "
+                     "level. These bands are not compared with other sheets (I-13). Verify on the sheet: the first "
+                     "station's values are cited."),
+            impact=P.QUANTITY, base_priority=P.MINOR, datum="DESIGN", cites_chainage=True, key=f"dup:{doc_id}",
+            detail=dict(pages=[dict(page=pg, bands={BAND_LABEL[b]: dict(repeats=BAND_LABEL[o], stations=n)
+                                                    for b, (o, n) in bands.items()}) for pg, bands in pages]),
+            evidence=[ev(r, note=BAND_LABEL.get(r["attribute"], r["attribute"])) for r in ev_rows]))
+    return out
+
+
+def profile_repeats(con, case_id: str, labels: dict, dups: dict | None = None) -> list[Observation]:
+    out = []
+    dups = dups or {}
     for doc_id, recs in _records(con, case_id, "PROFILE_STATION", labels).items():
         repeated, diffs = 0, []
         for r in recs.values():
@@ -215,7 +284,7 @@ def profile_repeats(con, case_id: str, labels: dict) -> list[Observation]:
                 continue
             repeated += 1
             for band in BANDS:
-                vals = r.get(band, [])
+                vals = [v for v in r.get(band, []) if band not in dups.get((doc_id, v["page_no"]), {})]
                 for other in vals[1:]:
                     if vals[0]["value_norm"] != other["value_norm"]:
                         diffs.append((r["design_chainage"][0]["value_raw"], band, vals[0], other))
@@ -231,14 +300,33 @@ def profile_repeats(con, case_id: str, labels: dict) -> list[Observation]:
             continue
         pairs = sorted({(x["page_no"], y["page_no"]) for _, _, x, y in diffs})
         bands = sorted({BAND_LABEL[b] for _, b, _, _ in diffs})
+
+        def _d(x, y):
+            try:
+                return float(y["value_norm"]) - float(x["value_norm"])
+            except (TypeError, ValueError):
+                return None
+        deltas = [abs(d) for d in (_d(x, y) for _, _, x, y in diffs) if d is not None]
+        by_pair = []
+        for a, b in pairs:
+            chs = sorted({ch for ch, _, x, y in diffs if (x["page_no"], y["page_no"]) == (a, b)})
+            dd = [abs(_d(x, y)) for ch, _, x, y in diffs if (x["page_no"], y["page_no"]) == (a, b)
+                  and _d(x, y) is not None]
+            by_pair.append((a, b, chs, min(dd) if dd else None, max(dd) if dd else None))
+        n_ch = len({ch for ch, _, _, _ in diffs})
+        span = "; ".join(f"p{a}/p{b} {chs[0]}–{chs[-1]} ({len(chs)} ch)" if len(chs) > 1 else f"p{a}/p{b} {chs[0]}"
+                         for a, b, chs, _, _ in by_pair)
         out.append(Observation(
             check_id="I-13", family="internal", status=FINDING,
-            title=(f"{label}: {len(diffs)} level readings differ between overlapping sheets "
-                   f"({', '.join(f'p{a}/p{b}' for a, b in pairs)})"),
-            summary=(f"{repeated} stations are printed on two sheets; {len(diffs)} readings of "
-                     f"{', '.join(bands)} differ between them. First: "
-                     + "; ".join(f"{ch} {BAND_LABEL[b]} p{x['page_no']} {x['value_raw']} vs p{y['page_no']} "
-                                 f"{y['value_raw']}" for ch, b, x, y in diffs[:3])),
+            title=(f"{label}: {', '.join(bands)} differ by {min(deltas):.2f}–{max(deltas):.2f} m at {n_ch} chainages "
+                   f"printed on two sheets — {span}" if deltas else
+                   f"{label}: {len(diffs)} level readings differ between overlapping sheets — {span}"),
+            summary=(f"{repeated} stations are printed on two sheets; {len(diffs)} readings ({', '.join(bands)}) at "
+                     f"{n_ch} chainages differ. "
+                     + " ".join(f"Sheets p{a}/p{b}: {', '.join(chs)} — {lo:.2f} to {hi:.2f} m."
+                                for a, b, chs, lo, hi in by_pair if lo is not None)
+                     + " Each: " + "; ".join(f"{ch} {BAND_LABEL[b]} p{x['page_no']} {x['value_raw']} vs "
+                                             f"p{y['page_no']} {y['value_raw']}" for ch, b, x, y in diffs[:24])),
             impact=P.QUANTITY, base_priority=P.MINOR, datum="DESIGN", cites_chainage=True, key=doc_id,
             detail=dict(repeated=repeated,
                         differences=[dict(chainage=ch, band=BAND_LABEL[b], page=x["page_no"], value=x["value_raw"],
@@ -251,5 +339,6 @@ def profile_repeats(con, case_id: str, labels: dict) -> list[Observation]:
 def run(con, case_id: str) -> list[Observation]:
     labels = doc_labels(con, case_id)
     hips = _hips(con, case_id, labels)
+    dups = duplicate_bands(con, case_id)
     return hip_vs_hip(con, case_id, labels, hips) + hip_vs_curve_report(con, case_id, labels, hips) \
-        + profile_repeats(con, case_id, labels)
+        + band_duplicates(con, case_id, labels, dups) + profile_repeats(con, case_id, labels, dups)

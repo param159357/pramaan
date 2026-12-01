@@ -35,12 +35,15 @@ def coverage(con, case_id: str) -> dict:
     not_digital = [dict(r) for r in con.execute(
         "SELECT p.doc_id, d.filename, p.page_no, p.kind, p.n_chars, p.image_frac FROM pages p JOIN documents d"
         " ON d.doc_id=p.doc_id WHERE d.case_id=? AND p.kind<>'digital' ORDER BY d.filename, p.page_no", (case_id,))]
-    checks: dict[str, dict[str, int]] = defaultdict(lambda: {"finding": 0, "pass": 0, "unevaluable": 0})
+    checks: dict[str, dict[str, int]] = defaultdict(lambda: {"finding": 0, "pass": 0, "unevaluable": 0, "note": 0})
     for r in con.execute("SELECT check_id, status, COUNT(*) n FROM observations WHERE case_id=? GROUP BY check_id,"
                          " status", (case_id,)):
         checks[r["check_id"]][r["status"]] = r["n"]
     unevaluable = [dict(o) for o in con.execute(
         "SELECT obs_id, check_id, title, summary FROM observations WHERE case_id=? AND status='unevaluable'"
+        " ORDER BY check_id, title", (case_id,))]
+    notes = [dict(o) for o in con.execute(
+        "SELECT obs_id, check_id, title, summary FROM observations WHERE case_id=? AND status='note'"
         " ORDER BY check_id, title", (case_id,))]
     unloaded = [dict(r) for r in con.execute(
         "SELECT d.filename, s.sheet, s.n_cells, s.n_tables FROM sheets s JOIN documents d ON d.doc_id=s.doc_id"
@@ -49,5 +52,5 @@ def coverage(con, case_id: str) -> dict:
                blank=sum(r["blank"] for r in rows), sheets=sum(r["sheets"] for r in rows),
                sheets_loaded=sum(r["sheets_loaded"] for r in rows), assertions=sum(r["assertions"] for r in rows),
                checks=len(checks))
-    return dict(rows=rows, not_digital=not_digital, checks=dict(sorted(checks.items())), unevaluable=unevaluable,
+    return dict(rows=rows, not_digital=not_digital, checks=dict(sorted(checks.items())), unevaluable=unevaluable, notes=notes,
                 unloaded=unloaded, total=tot)

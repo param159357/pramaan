@@ -44,12 +44,14 @@ def build(con, case_id: str) -> bytes:
     cover.column_dimensions["A"].width = 120
     q = verify_queue(con, case_id)
     _sheet(wb, "Findings", ["#", "Check", "Priority", "Confidence", "Band", "Verify first", "Datum", "Title",
-                            "Summary", "Why confidence is below 1", "Impact"],
+                            "Summary", "Why confidence is below 1", "Impact", "Severity", "Code clause",
+                            "Suggested action"],
            [[i["position"], i["o"]["check_id"], i["o"]["priority"], i["o"]["confidence"], i["o"]["confidence_band"],
              "yes" if i["verify_first"] else "", i["o"]["datum"] or "", i["o"]["title"], i["o"]["summary"],
-             "; ".join(i["reasons"]), i["o"]["impact"]] for i in q],
-           [5, 8, 10, 10, 8, 8, 9, 60, 90, 40, 16])
-    for status, title in (("pass", "Passing checks"), ("unevaluable", "Not evaluable")):
+             "; ".join(i["reasons"]), i["o"]["impact"], i["o"]["severity"] or "", i["o"]["code_clause"] or "",
+             i["o"]["suggested_action"] or ""] for i in q],
+           [5, 8, 10, 10, 8, 8, 9, 60, 90, 40, 16, 10, 36, 60])
+    for status, title in (("pass", "Passing checks"), ("unevaluable", "Not evaluable"), ("note", "Looked at, not reported")):
         rows = con.execute("SELECT * FROM observations WHERE case_id=? AND status=? ORDER BY check_id, title",
                            (case_id, status)).fetchall()
         _sheet(wb, title, ["Check", "Datum", "Title", "Summary"],

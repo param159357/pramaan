@@ -4,8 +4,8 @@ from __future__ import annotations
 import sqlite3
 import time
 
-from app.validate import (arithmetic, completeness, drawings, formula, geometry, intervals, quantity, reconcile,
-                          template)
+from app.validate import (arithmetic, completeness, divided, drawings, formula, geometry, intervals, passing, quantity,
+                          errors, reconcile, schedule_d, template, traffic, units)
 
 CHECKS = [
     ("intervals", intervals.run),
@@ -14,13 +14,20 @@ CHECKS = [
     ("arithmetic", arithmetic.run),
     ("completeness", completeness.run),
     ("template", template.run),
+    ("traffic", traffic.run),
+    ("schedule_d", schedule_d.run),
+    ("units", units.run),
+    ("errors", errors.run),
     ("drawings", drawings.run),
     ("geometry", geometry.run),
+    ("divided", divided.run),
     ("quantity", quantity.run),
+    ("passing", passing.run),
 ]
 
 COLS = ["obs_id", "case_id", "check_id", "family", "status", "title", "summary", "impact", "priority",
-        "confidence", "confidence_band", "datum", "detail", "evidence"]
+        "confidence", "confidence_band", "datum", "detail", "evidence", "severity", "code_clause",
+        "suggested_action"]
 
 
 def run_all(con: sqlite3.Connection, case_id: str) -> dict:
