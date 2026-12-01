@@ -55,10 +55,28 @@ Every page-cited evidence row links to the evidence viewer
 (`/cases/<case_id>/evidence?doc_id=…&page=…&bbox=…`): the page rendered with the stored bbox
 highlighted, rotation applied.
 
+## Day 4 — profile re-derivation and the rule library
+
+Same three documents as Day 3; the Curve Report's `VCR` / `VCR DATA` sheets now load as PVIs.
+Open `/cases/<case_id>/geometry`: the profile overlay and residual plot (DEMO 1), the rule
+results, and the superelevation table (DEMO 3). `/cases/<case_id>/profile.csv` is the table view.
+
+The rule library (`app/rules/irc.py`, `app/rules/geometric.py`) writes its IRC constants as
+code; R_min and K_min are each checked against the minimum the Curve Report states beside every
+curve before any curve is judged (RL-01).
+
+| Check | Result on the sample package |
+|---|---|
+| P-01 profile from 132 PVIs vs drawn FRL | 2,643 stations, mean 0.4 mm, max 2.3 mm, none above 5 mm |
+| RL-01 rule self-validation | K_min 127/127, R_min 99/99; 1 curve states the 100 km/h minimum on an 80 km/h curve (I-14) |
+| P-02 / P-03 / P-04 / P-14 | R ≥ R_min 100/100 · K ≥ K_min on 65 crests + 65 sags · 131/131 grades continuous · all within 3.3 % |
+| R-12 superelevation peers | finding: 230, 250, 301, 350 m at 80 km/h each carry both 5 % and 7 % |
+| T-04 | finding: R = 230 m (project minimum at 80 km/h) receives 5 % at 138+724.65 where its three peers receive 7 % |
+
 Tests (the acceptance tests skip themselves when `samples/` is absent):
 
 ```
-.venv\Scripts\python -m pytest -s tests/test_day1_acceptance.py tests/test_day2_acceptance.py tests/test_day3_acceptance.py
+.venv\Scripts\python -m pytest -s tests/test_day1_acceptance.py tests/test_day2_acceptance.py tests/test_day3_acceptance.py tests/test_day4_acceptance.py
 .venv\Scripts\python -m pytest
 ```
 

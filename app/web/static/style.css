@@ -45,3 +45,27 @@ h3 { font-size:13px; margin:12px 0 4px; }
 .hl { position:absolute; outline:2px solid #e0301e; background:rgba(255,214,0,.28); box-shadow:0 0 0 4px rgba(224,48,30,.18); pointer-events:none; }
 .ev-text { white-space:pre-wrap; background:#fff; border:1px solid var(--line); padding:12px; font-size:12px; }
 .ev-page .hl { min-width:10px; min-height:10px; outline-width:3px; box-shadow:0 0 0 7px rgba(224,48,30,.35); }
+
+/* charts (reference palette: slot 1 blue, slot 2 orange; validated light) */
+.viz-root { --series-1:#2a78d6; --series-2:#eb6834; --grid:#ecebe8; --ink2:#52514e; --ink3:#8a8984; }
+.chart-wrap { position:relative; background:#fff; border:1px solid var(--line); padding:12px 12px 4px; }
+svg.chart { width:100%; height:auto; display:block; overflow:visible; }
+svg.chart .grid { stroke:var(--grid); stroke-width:1; }
+svg.chart .axis { stroke:#d4d3cf; stroke-width:1; }
+svg.chart .tick, svg.chart .axis-label { fill:var(--ink2); font-size:12px; }
+svg.chart .axis-label { fill:var(--ink3); }
+svg.chart .series { fill:none; stroke-linejoin:round; stroke-linecap:round; }
+svg.chart .ref { stroke:#b4472f; stroke-width:1; }
+svg.chart .ref-label, svg.chart .end-label { fill:var(--ink2); font-size:12px; }
+svg.chart .crosshair { stroke:var(--ink2); stroke-width:1; pointer-events:none; }
+svg.chart .hit { fill:transparent; cursor:crosshair; }
+.legend { font-size:12px; color:var(--ink2); margin:0 0 6px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.legend .key { display:inline-block; width:18px; height:5px; border-radius:3px; background:var(--k); margin-left:12px; }
+.legend .key:first-child { margin-left:0; }
+.legend .key.thin { height:2px; }
+.tip { position:absolute; pointer-events:none; background:#fff; border:1px solid var(--line); box-shadow:0 2px 8px rgba(0,0,0,.08); padding:6px 8px; font-size:12px; line-height:1.4; min-width:170px; }
+.tiles { display:flex; gap:12px; margin:8px 0 12px; flex-wrap:wrap; }
+.tile { background:#fff; border:1px solid var(--line); padding:8px 14px; min-width:150px; }
+.tile-v { font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
+.tile-l { font-size:12px; color:var(--muted); }
+td.num, th.num { white-space:nowrap; }

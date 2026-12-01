@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Geometry — {{ case.name }}{% endblock %}
+{% macro badge(o) %}{% if o %}<a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}"><span class="st {{ o.status }}">{{ o.status }}</span></a>{% else %}<span class="muted">not run</span>{% endif %}{% endmacro %}
+{% block body %}
+<div class="viz-root">
+<h1>Geometry <small class="muted">the rule library applied to the Curve Report and the drawings · DESIGN chainage</small></h1>
+
+<h2>The vertical profile, re-derived {{ badge(obs.get('P-01')) }}</h2>
+{% if charts %}
+  <p class="lead">The finished road level recomputed at every drawn station from the Curve Report's {{ n_pvis }} PVIs alone —
+  straight grades and parabolic vertical curves — against the FRL printed on the Plan &amp; Profile sheets.</p>
+  <div class="tiles">
+    <div class="tile"><div class="tile-v">{{ '{:,}'.format(stats.stations) }}</div><div class="tile-l">stations compared</div></div>
+    <div class="tile"><div class="tile-v">{{ '%.1f' % stats.mean_abs_mm }} mm</div><div class="tile-l">mean absolute difference</div></div>
+    <div class="tile"><div class="tile-v">{{ '%.1f' % stats.max_abs_mm }} mm</div><div class="tile-l">maximum difference</div></div>
+    <div class="tile"><div class="tile-v">{{ stats.over_5mm }}</div><div class="tile-l">stations above 5 mm</div></div>
+  </div>
+  <div class="chart-wrap">
+    <div class="legend"><span class="key" style="--k:var(--series-2)"></span>FRL printed on the Plan &amp; Profile
+      <span class="key thin" style="--k:var(--series-1)"></span>FRL recomputed from the Curve Report</div>
+    {{ charts.overlay|safe }}
+    <h3>Residual: drawn − recomputed</h3>
+    {{ charts.residual|safe }}
+    <div id="tip" class="tip" hidden></div>
+  </div>
+  <p class="small muted">{{ stats.extent }}. Table view: <a href="/cases/{{ case.case_id }}/profile.csv">every station as CSV</a>;
+    the ten largest residuals are on the <a href="/cases/{{ case.case_id }}/findings/{{ obs['P-01'].obs_id }}">P-01 page</a>.</p>
+  <script id="profile-data" type="application/json">{{ charts.data|tojson }}</script>
+{% else %}
+  <p class="muted">Needs the Curve Report (VCR) and the Plan &amp; Profile drawings in this case.</p>
+{% endif %}
+
+<h2>Rules <small class="muted">each checked against the consultant's own stated minimum before it is applied</small></h2>
+<table>
+  <thead><tr><th>Check</th><th>Result</th><th>Status</th></tr></thead>
+  <tbody>{% for cid in ['RL-01', 'P-02', 'P-03', 'P-04', 'P-14', 'I-14'] if obs.get(cid) %}{% set o = obs[cid] %}
+    <tr><td class="mono">{{ cid }}</td><td>{{ o.title }}</td><td>{{ badge(o) }}</td></tr>{% endfor %}</tbody>
+</table>
+
+<h2>Superelevation for identical radius and design speed {{ badge(obs.get('R-12')) }}</h2>
+{% if e_groups %}
+  <table>
+    <thead><tr><th class="num">Radius</th><th class="num">Design speed</th><th>e% on the drawings</th><th></th></tr></thead>
+    <tbody>{% for g in e_groups %}
+      <tr><td class="num"><b>{{ g.radius }}</b></td><td class="num">{{ g.design_speed }}</td><td>{{ g.e_on_the_drawings }}</td>
+        <td>{% if g.project_minimum_radius %}<span class="warn">project minimum radius</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if obs.get('T-04') %}<p class="lead"><span class="pri critical">CRITICAL</span> {{ obs['T-04'].title }}.
+    <a href="/cases/{{ case.case_id }}/findings/{{ obs['T-04'].obs_id }}">Evidence →</a></p>{% endif %}
+  <p class="small muted">Whether a design reason exists (built-up section, structure, junction) is not established.
+    These are reconciliation requests.</p>
+{% else %}<p class="muted">No inconsistent groups, or the drawings are not loaded.</p>{% endif %}
+</div>
+
+{% if charts %}
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById('profile-data').textContent);
+  const xs = data.map(d => d[0]);
+  const tip = document.getElementById('tip');
+  const charts = [...document.querySelectorAll('svg.chart')];
+  const fmt = m => `${Math.floor(m / 1000)}+${String(m % 1000).padStart(3, '0')}`;
+  function nearest(km) {
+    const m = km * 1000; let lo = 0, hi = xs.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (xs[mid] < m) lo = mid; else hi = mid; }
+    return Math.abs(xs[lo] - m) <= Math.abs(xs[hi] - m) ? lo : hi;
+  }
+  function show(svg, ev) {
+    const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+    const sx = (ev.clientX - r.left) * vb.width / r.width;
+    const x0 = +svg.dataset.x0, x1 = +svg.dataset.x1;
+    if (sx < x0 || sx > x1) return hide();
+    const km0 = xs[0] / 1000, km1 = xs[xs.length - 1] / 1000;
+    const i = nearest(km0 + (sx - x0) / (x1 - x0) * (km1 - km0));
+    const px = x0 + (xs[i] / 1000 - km0) / (km1 - km0) * (x1 - x0);
+    charts.forEach(c => { const l = c.querySelector('.crosshair'); l.setAttribute('x1', px); l.setAttribute('x2', px); l.setAttribute('visibility', 'visible'); });
+    const d = data[i];
+    tip.innerHTML = `<b>${fmt(d[0])}</b> DESIGN<br>drawn <b>${d[1].toFixed(3)}</b> m<br>recomputed <b>${d[2].toFixed(3)}</b> m<br>residual <b>${d[3] > 0 ? '+' : ''}${d[3].toFixed(1)}</b> mm`;
+    tip.hidden = false;
+    const wrap = tip.parentElement.getBoundingClientRect();
+    let left = ev.clientX - wrap.left + 14; if (left > wrap.width - 180) left -= 200;
+    tip.style.left = left + 'px'; tip.style.top = (ev.clientY - wrap.top + 12) + 'px';
+  }
+  function hide() { tip.hidden = true; charts.forEach(c => c.querySelector('.crosshair').setAttribute('visibility', 'hidden')); }
+  charts.forEach(svg => { svg.addEventListener('mousemove', e => show(svg, e)); svg.addEventListener('mouseleave', hide); });
+})();
+</script>
+{% endif %}
+{% endblock %}

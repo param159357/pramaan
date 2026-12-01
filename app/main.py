@@ -134,6 +134,56 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             case=case, d=d, page=page, bbox=bbox, box=box, geo=geo, text=text, value=value, note=note,
             on_page=on_page))
 
+    def _profile(c, case_id: str):
+        from app.rules.geometric import rederive
+        from app.validate.data import doc_labels
+        from app.validate.geometry import drawn_frl, load_pvis
+        labels = doc_labels(c, case_id)
+        pvis = load_pvis(c, case_id, labels)
+        drawn, _ = drawn_frl(c, case_id, labels)
+        return pvis, (rederive(pvis, drawn) if len(pvis) >= 2 and drawn else [])
+
+    @app.get("/cases/{case_id}/geometry", response_class=HTMLResponse)
+    def geometry(request: Request, case_id: str):
+        """DEMO 1 (profile re-derived vs drawn FRL) and DEMO 3 (superelevation) on one page."""
+        from app.web.charts import line_chart
+        c = con()
+        case = c.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
+        if not case:
+            raise HTTPException(404, "no such case")
+        pvis, res = _profile(c, case_id)
+        charts = None
+        if res:
+            xs = [r.chainage / 1000 for r in res]
+            km = "{:g}"
+            charts = dict(
+                overlay=line_chart("ch-overlay", xs, [
+                    dict(name="FRL printed on the Plan & Profile", short="Drawing", ys=[r.drawn for r in res],
+                         color="--series-2", width=5),
+                    dict(name="FRL recomputed from the Curve Report PVIs", short="Recomputed",
+                         ys=[r.computed for r in res], color="--series-1", width=2)],
+                    height=320, y_label="FRL (m)", x_label="design chainage (km)", x_fmt=km, y_fmt="{:g}"),
+                residual=line_chart("ch-residual", xs, [
+                    dict(name="drawn − recomputed", short="Residual", ys=[r.mm for r in res], color="--series-1")],
+                    height=220, y_label="drawn − recomputed (mm)", x_label="design chainage (km)", x_fmt=km,
+                    refs=[(5, "+5 mm limit"), (-5, "−5 mm limit")], y_range=(-6.5, 6.5)),
+                data=[[r.chainage, round(r.drawn, 3), round(r.computed, 4), round(r.mm, 2)] for r in res])
+        obs = {o["check_id"]: o for o in c.execute(
+            "SELECT * FROM observations WHERE case_id=? AND check_id IN ('P-01','P-02','P-03','P-04','P-14','RL-01',"
+            "'R-12','T-04','I-14') ORDER BY status", (case_id,))}
+        r12 = json.loads(obs["R-12"]["detail"]) if "R-12" in obs else {}
+        return templates.TemplateResponse(request, "geometry.html", dict(
+            case=case, charts=charts, n_pvis=len(pvis), obs=obs, e_groups=r12.get("groups", []),
+            stats=json.loads(obs["P-01"]["detail"]) if "P-01" in obs else None))
+
+    @app.get("/cases/{case_id}/profile.csv")
+    def profile_csv(case_id: str):
+        _, res = _profile(con(), case_id)
+        lines = ["chainage_m,datum,frl_drawn_m,frl_recomputed_m,residual_mm"]
+        lines += [f"{r.chainage},DESIGN,{r.drawn:.3f},{r.computed:.4f},{r.mm:.2f}" for r in res]
+        return Response("\n".join(lines) + "\n", media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{case_id}_profile.csv"'})
+
     @app.get("/cases/{case_id}", response_class=HTMLResponse)
     def case_view(request: Request, case_id: str):
         s = store.case_summary(con(), case_id)

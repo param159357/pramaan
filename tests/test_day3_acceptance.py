@@ -14,40 +14,16 @@ import json
 import re
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app import db
-from app.main import create_app
-from tests.conftest import ROOT
+from tests.conftest import DRAWING_FILES as FILES
 
-FILES = [
-    "Curve Reports NH-753B.xlsx",
-    "NH 753B - Plan & Profile.pdf",
-    "Netrang Road Furniture Drawing.pdf",
-]
-PP, RF = "NH 753B - Plan & Profile.pdf", "Netrang Road Furniture Drawing.pdf"
+PP, RF = FILES[1], FILES[2]
+
 
 
 @pytest.fixture(scope="module")
-def env(tmp_path_factory):
-    paths = [ROOT / "samples" / f for f in FILES]
-    if not all(p.exists() for p in paths):
-        pytest.skip("Day 3 sample documents not present")
-    dbp = tmp_path_factory.mktemp("day3") / "pramaan.db"
-    client = TestClient(create_app(dbp))
-    r = client.post("/cases", data={"name": "NH-753B Day 3"}, follow_redirects=False)
-    case_url = r.headers["location"]
-    handles = [open(p, "rb") for p in paths]
-    try:
-        r = client.post(f"{case_url}/upload", files=[("files", (p.name, h)) for p, h in zip(paths, handles)],
-                        follow_redirects=False)
-    finally:
-        for h in handles:
-            h.close()
-    assert r.status_code == 303, r.text[:500]
-    con = db.connect(dbp)
-    docs = {d["filename"]: d for d in con.execute("SELECT * FROM documents")}
-    return client, case_url.rsplit("/", 1)[-1], con, docs
+def env(drawings_case):
+    return drawings_case
 
 
 def obs(con, case_id, check_id, status):

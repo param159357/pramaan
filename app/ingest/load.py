@@ -48,6 +48,10 @@ SPECS: dict[str, SheetSpec] = {s.sheet: s for s in [
     # Curve Report: one row per curve sub-entity; the PI station is the curve's chainage.
     # Tangent rows have no PI and are not curves.
     SheetSpec("HCR Data", "point", "HORIZONTAL_CURVE", ch_col=[r"^PI Station$"], require_ch=True),
+    # Vertical profile: one PVI per row. 'VCR DATA' carries the minimum K per curve, 'VCR' the
+    # sight distance followed; both resolve to the same PVI entity (same type, same chainage).
+    SheetSpec("VCR DATA", "point", "PVI", ch_col=[r"^PVI Station$"], require_ch=True),
+    SheetSpec("VCR", "point", "PVI", ch_col=[r"^PVI Station$"], require_ch=True),
     *[SheetSpec(name, "point", "STRUCTURE", ch_col=STRUCTURE_CH_COLS, type_cols=STRUCTURE_TYPE_COLS)
       for name in ("Minor Bridge", "Minor Bridge (2)", "Major Bridge", "Culvert", "CD Works",
                    "Bridge", "Grade Separator", "Grade Seperator")],
