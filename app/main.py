@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -89,6 +89,50 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         case = c.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
         return templates.TemplateResponse(request, "finding.html", dict(
             case=case, o=o, detail=json.loads(o["detail"] or "{}"), evidence=json.loads(o["evidence"] or "[]")))
+
+    @app.get("/docs/{doc_id}/page/{page_no}.png")
+    def page_image(doc_id: str, page_no: int, zoom: float = 2.0):
+        from app.drawings.render import page_png
+        d = con().execute("SELECT * FROM documents WHERE doc_id=?", (doc_id,)).fetchone()
+        if not d or d["kind"] != "pdf":
+            raise HTTPException(404, "no such PDF")
+        try:
+            png = page_png(d["path"], page_no, zoom, app.state.db_path.parent / "cache" / "pages")
+        except IndexError:
+            raise HTTPException(404, "no such page")
+        return Response(png, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+    @app.get("/cases/{case_id}/evidence", response_class=HTMLResponse)
+    def evidence(request: Request, case_id: str, doc_id: str, page: int, bbox: str | None = None,
+                 value: str | None = None, note: str | None = None):
+        """The evidence viewer: the page as rendered, with a highlight at the stored bbox."""
+        from app.drawings.render import page_geometry
+        c = con()
+        case = c.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
+        d = c.execute("SELECT * FROM documents WHERE doc_id=? AND case_id=?", (doc_id, case_id)).fetchone()
+        if not case or not d:
+            raise HTTPException(404, "no such document")
+        box = None
+        if bbox:
+            try:
+                box = [float(x) for x in json.loads(bbox)]
+            except (ValueError, TypeError):
+                raise HTTPException(400, "bbox must be a JSON list of four numbers")
+        geo, text = None, None
+        if d["kind"] == "pdf":
+            try:
+                geo = page_geometry(d["path"], page, box)
+            except IndexError:
+                raise HTTPException(404, "no such page")
+        else:  # slides are not rendered; show their text
+            row = c.execute("SELECT text FROM pages WHERE doc_id=? AND page_no=?", (doc_id, page)).fetchone()
+            text = row["text"] if row else ""
+        on_page = c.execute(
+            "SELECT attribute, value_raw, bbox, entity_key FROM assertions WHERE case_id=? AND doc_id=? AND page_no=?"
+            " AND bbox=? ORDER BY attribute", (case_id, doc_id, page, bbox)).fetchall() if bbox else []
+        return templates.TemplateResponse(request, "evidence.html", dict(
+            case=case, d=d, page=page, bbox=bbox, box=box, geo=geo, text=text, value=value, note=note,
+            on_page=on_page))
 
     @app.get("/cases/{case_id}", response_class=HTMLResponse)
     def case_view(request: Request, case_id: str):

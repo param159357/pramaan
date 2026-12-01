@@ -18,9 +18,9 @@
 
 <h2>Assertions <small class="muted">{{ assertions|length }}, each with its sheet and cell</small></h2>
 <table>
-  <thead><tr><th>Sheet</th><th>Cell</th><th>Attribute</th><th>Value (as printed)</th><th>Normalised</th><th>Unit</th><th>Datum</th><th>Extractor</th></tr></thead>
+  <thead><tr><th>Sheet / page</th><th>Cell / evidence</th><th>Attribute</th><th>Value (as printed)</th><th>Normalised</th><th>Unit</th><th>Datum</th><th>Extractor</th></tr></thead>
   <tbody>{% for a in assertions %}
-    <tr><td>{{ a.sheet }}</td><td class="mono">{{ a.cell }}</td><td>{{ a.attribute }}</td>
+    <tr><td>{% if a.sheet %}{{ a.sheet }}{% elif a.page_no %}p. {{ a.page_no }}{% endif %}</td><td class="mono">{% if a.cell %}{{ a.cell }}{% elif a.page_no %}<a href="/cases/{{ case.case_id }}/evidence?doc_id={{ a.doc_id }}&page={{ a.page_no }}{% if a.bbox %}&bbox={{ a.bbox|urlencode }}{% endif %}&value={{ (a.value_raw or '')|urlencode }}">view{% if a.bbox %} ▣{% endif %}</a>{% endif %}</td><td>{{ a.attribute }}</td>
         <td>{% if a.value_raw and a.value_raw.startswith('#') %}<span class="bad">{{ a.value_raw }}</span>{% else %}{{ a.value_raw if a.value_raw is not none else '' }}{% endif %}</td>
         <td class="mono">{{ a.value_norm if a.value_norm is not none else '' }}</td><td>{{ a.unit or '' }}</td><td>{{ a.datum or '' }}</td><td class="muted">{{ a.extractor }}</td></tr>
   {% endfor %}</tbody>

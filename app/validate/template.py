@@ -3,13 +3,16 @@
 TPL-01  an unfilled placeholder: '[plain/rolling]', '[ ]', 'XXX', '<insert …>'
 TPL-02  a chainage range lying far outside this project, in both datums
 TPL-03  another Indian state named as if it were this project's
-Signals found on one page or slide are reported together, quoting the text.
+Signals found on one page or slide are reported together, quoting the text. On a drawing
+set the same title-block or sign-face placeholder repeats on every sheet, so a drawing set
+gets one observation listing its sheets, not one per sheet.
 """
 from __future__ import annotations
 
 import re
 
 from app import config
+from app.drawings.load import DRAWING_ROLES
 from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, Observation
 
@@ -55,12 +58,19 @@ def scan(text: str) -> list[tuple[str, str, str]]:
 def run(con, case_id: str) -> list[Observation]:
     out = []
     n_pages = 0
+    sheets: dict[str, dict] = {}     # drawing doc_id → {doc, pages, hits}
     for p in con.execute(
-            "SELECT p.doc_id, p.page_no, p.kind, p.text, COALESCE(d.role_label, d.filename) doc FROM pages p"
+            "SELECT p.doc_id, p.page_no, p.kind, p.text, d.role, COALESCE(d.role_label, d.filename) doc FROM pages p"
             " JOIN documents d ON d.doc_id=p.doc_id WHERE d.case_id=? ORDER BY d.filename, p.page_no", (case_id,)):
         n_pages += 1
         hits = scan(p["text"] or "")
         if not hits:
+            continue
+        if p["role"] in DRAWING_ROLES:
+            g = sheets.setdefault(p["doc_id"], dict(doc=p["doc"], pages=[], hits={}))
+            g["pages"].append(p["page_no"])
+            for h in hits:
+                g["hits"].setdefault((h[0], h[1].upper()), (h, p["page_no"]))
             continue
         unit = "slide" if p["kind"] == "slide" else "p."
         where = f"{p['doc']} {unit} {p['page_no']}" if unit == "p." else f"{p['doc']} slide {p['page_no']}"
@@ -75,6 +85,20 @@ def run(con, case_id: str) -> list[Observation]:
             detail=dict(hits=[dict(signal=s, matched=m, quote=q) for s, m, q in hits], other_highways=others),
             evidence=[dict(doc_id=p["doc_id"], doc=p["doc"], page_no=p["page_no"], value=h[1], note=h[0],
                            confidence=1.0) for h in hits[:10]]))
+    for doc_id, g in sheets.items():
+        hits = list(g["hits"].values())
+        signals = sorted({h[0] for h, _ in hits})
+        pages = g["pages"]
+        out.append(Observation(
+            check_id="TPL-01", family="template", status=FINDING,
+            title=f"Residual template text: {', '.join(signals)} on {len(pages)} sheets — {g['doc']}",
+            summary=(f"Repeated across the drawing set ({', '.join(sorted({repr(h[1]) for h, _ in hits}))}). "
+                     + " ".join(f"“{h[2]}”" for h, _ in hits[:2])),
+            impact=P.DOCUMENTATION, base_priority=P.MINOR, method="pattern", key=f"{doc_id}:sheets",
+            detail=dict(sheets=", ".join(f"p{n}" for n in pages),
+                        hits=[dict(signal=h[0], matched=h[1], first_sheet=n, quote=h[2]) for h, n in hits]),
+            evidence=[dict(doc_id=doc_id, doc=g["doc"], page_no=n, value=h[1], note=h[0], confidence=1.0)
+                      for h, n in hits[:10]]))
     if n_pages and not out:
         out.append(Observation(check_id="TPL-01", family="template", status=PASS,
                                title=f"No residual template text on {n_pages} pages/slides",

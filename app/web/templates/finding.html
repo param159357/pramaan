@@ -35,7 +35,7 @@
   <thead><tr><th>Document</th><th>Where</th><th>Attribute</th><th>Value as printed</th><th>Note</th><th class="num">Conf.</th></tr></thead>
   <tbody>{% for e in evidence %}
     <tr><td>{{ e.doc or e.doc_id }}</td>
-        <td class="mono">{% if e.sheet %}{{ e.sheet }}!{{ e.cell }}{% elif e.page_no %}p. {{ e.page_no }}{% if e.bbox %} <span class="muted">{{ e.bbox }}</span>{% endif %}{% endif %}</td>
+        <td class="mono">{% if e.sheet %}{{ e.sheet }}!{{ e.cell }}{% elif e.page_no %}<a href="/cases/{{ case.case_id }}/evidence?doc_id={{ e.doc_id }}&page={{ e.page_no }}{% if e.bbox %}&bbox={{ e.bbox|urlencode }}{% endif %}{% if e.value is not none %}&value={{ e.value|string|urlencode }}{% endif %}{% if e.note %}&note={{ e.note|urlencode }}{% endif %}">p. {{ e.page_no }}{% if e.bbox %} ▣{% endif %}</a>{% endif %}</td>
         <td>{{ e.attribute or '' }}</td><td>{{ e.value if e.value is not none else '' }}</td><td>{{ e.note or '' }}</td>
         <td class="num">{{ '%.2f' % e.confidence if e.confidence is not none else '' }}</td></tr>
   {% else %}<tr><td colspan="6" class="muted">No cell-level evidence (aggregate check).</td></tr>{% endfor %}</tbody>

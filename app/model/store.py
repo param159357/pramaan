@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 from app import config, db
+from app.drawings.load import DrawingResult, is_drawing, read_drawing
 from app.ingest.classify import classify_document
 from app.ingest.load import SourceRecord, load_records, records_from_tables
 from app.ingest.pdf import PdfResult, read_pdf
@@ -58,6 +59,17 @@ def ingest_document(con: sqlite3.Connection, case_id: str, doc_id: str, validate
             con.executemany("UPDATE sheets SET loaded=1 WHERE doc_id=? AND sheet=?", [(doc_id, s) for s in loaded])
             first_text = " ".join(p.sheet for p in profiles)
             stats.update(sheets=len(profiles), sheets_loaded=len(loaded))
+        elif doc["kind"] == "pdf" and is_drawing(doc["filename"]):
+            dres = read_drawing(doc["path"], doc_id, case_id)
+            _store_pages(con, doc_id, PdfResult(pages=dres.pages))
+            _store_drawing_tables(con, doc_id, dres)
+            records = dres.records
+            first_text = dres.pages[0].text if dres.pages else ""
+            kinds = {}
+            for pg in dres.pages:
+                kinds[pg.kind] = kinds.get(pg.kind, 0) + 1
+            stats.update(pages=len(dres.pages), page_kinds=kinds, hip_blocks=len(dres.hips),
+                         profile_stations=len(dres.profile.stations))
         elif doc["kind"] in ("pdf", "pptx"):
             res = read_pdf(doc["path"], doc_id) if doc["kind"] == "pdf" else read_pptx(doc["path"], doc_id)
             _store_pages(con, doc_id, res)
@@ -123,6 +135,15 @@ def _store_pages(con: sqlite3.Connection, doc_id: str, res: PdfResult) -> None:
                     [(doc_id, p.page_no, p.kind, p.n_chars, p.n_images, p.image_frac, p.text) for p in res.pages])
     for t in res.tables:
         _store_table(con, doc_id, t.table_id.split(":", 1)[1], t)
+
+
+def _store_drawing_tables(con: sqlite3.Connection, doc_id: str, res: DrawingResult) -> None:
+    for t in res.tables:
+        con.execute(
+            "INSERT INTO sheet_tables(table_id, doc_id, sheet, header_rows, first_data_row, last_data_row,"
+            " n_data_rows, headers, status, reasons, notes, pages) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (t.table_id, doc_id, t.name, json.dumps([]), 1, t.n_rows, t.n_rows, json.dumps(t.headers), "ok",
+             json.dumps([]), json.dumps(t.notes), json.dumps(t.pages)))
 
 
 ASSERTION_COLS = ["assertion_id", "case_id", "entity_key", "entity_type", "alignment", "section", "datum",

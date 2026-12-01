@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 import time
 
-from app.validate import arithmetic, completeness, formula, intervals, reconcile, template
+from app.validate import arithmetic, completeness, drawings, formula, intervals, reconcile, template
 
 CHECKS = [
     ("intervals", intervals.run),
@@ -13,6 +13,7 @@ CHECKS = [
     ("arithmetic", arithmetic.run),
     ("completeness", completeness.run),
     ("template", template.run),
+    ("drawings", drawings.run),
 ]
 
 COLS = ["obs_id", "case_id", "check_id", "family", "status", "title", "summary", "impact", "priority",

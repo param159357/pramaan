@@ -30,6 +30,7 @@ class SheetSpec:
     type_cols: list[str] = field(default_factory=list)    # regexes for the structure-type column
     id_cols: list[str] = field(default_factory=list)      # regexes for keyed local id parts
     side_entity: str | None = None          # entity type for side-block label/value pairs
+    require_ch: bool = False                # point mode: skip rows with no chainage (e.g. tangents)
 
 
 STRUCTURE_TYPE_COLS = [r"^Proposed Type of structure$", r"^Structure$", r"^Type of structure$"]
@@ -44,6 +45,9 @@ SPECS: dict[str, SheetSpec] = {s.sheet: s for s in [
     SheetSpec("RA", "keyed", "RATE_ITEM", id_cols=[r"^ITEM NO$"]),
     SheetSpec("RECAP (HAM)", "keyed", "COST_LINE", id_cols=[r"^Sr\. No\.$", r"^Description$"]),
     SheetSpec("RECAP (EPC)", "keyed", "COST_LINE", id_cols=[r"^Sr\. No\.$", r"^Description$"]),
+    # Curve Report: one row per curve sub-entity; the PI station is the curve's chainage.
+    # Tangent rows have no PI and are not curves.
+    SheetSpec("HCR Data", "point", "HORIZONTAL_CURVE", ch_col=[r"^PI Station$"], require_ch=True),
     *[SheetSpec(name, "point", "STRUCTURE", ch_col=STRUCTURE_CH_COLS, type_cols=STRUCTURE_TYPE_COLS)
       for name in ("Minor Bridge", "Minor Bridge (2)", "Major Bridge", "Culvert", "CD Works",
                    "Bridge", "Grade Separator", "Grade Seperator")],
@@ -261,6 +265,8 @@ def _primary_records(case_id: str, doc_id: str, t: Table, spec: SheetSpec) -> li
             else:
                 local_id = _keyed_id(r, id_cols) or f"{_where(t)} r{r.row_no}"
             label = _first_text(r)
+        if spec.mode == "point" and spec.require_ch and ch_from is None:
+            continue
         if spec.mode != "keyed" and ch_from is None and not any(
                 not is_error(c.value) for c in r.cells.values()):
             continue
@@ -359,7 +365,7 @@ def load_records(case_id: str, doc_id: str, profiles: list[SheetProfile]) -> tup
     recs: list[SourceRecord] = []
     loaded = []
     for p in profiles:
-        spec = SPECS.get(p.sheet)
+        spec = SPECS.get(p.sheet) or SPECS.get(p.sheet.strip())   # 'HCR Data ' has a trailing space
         if not spec:
             continue
         got = records_from_sheet(case_id, doc_id, p, spec)

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Evidence — {{ d.role_label or d.filename }} p. {{ page }}{% endblock %}
+{% block body %}
+<p class="muted"><a href="javascript:history.back()">← back</a></p>
+<h1>{{ d.role_label or d.filename }} <span class="muted">· {% if d.kind == 'pptx' %}slide{% else %}page{% endif %} {{ page }}{% if geo %} of {{ geo.pages }}{% endif %}</span></h1>
+<dl class="facts">
+  <dt>File</dt><dd>{{ d.filename }}</dd>
+  {% if value %}<dt>Value as printed</dt><dd><b>{{ value }}</b></dd>{% endif %}
+  {% if note %}<dt>Note</dt><dd>{{ note }}</dd>{% endif %}
+  {% if box %}<dt>Bbox</dt><dd class="mono">{{ box|join(', ') }} <span class="muted">pt, unrotated page space{% if geo and geo.rotation %}; page rotated {{ geo.rotation }}°{% endif %}</span></dd>{% endif %}
+</dl>
+
+{% if geo %}
+  {% set W, H = geo.width, geo.height %}
+  {% if geo.box %}
+    {% set b = geo.box %}
+    {% set vw, vh = 1000, 380 %}
+    {% set region = [b.width * W * 4, b.height * H * 8, 220]|max %}
+    {% set s = vw / region %}
+    <h2>Highlighted <small class="muted">zoomed on the stored bbox</small></h2>
+    <div class="ev-zoom" style="height:{{ vh }}px">
+      <div class="ev-canvas" style="width:{{ W * s }}px;height:{{ H * s }}px;
+           left:calc(50% - {{ (b.left + b.width / 2) * W * s }}px);top:{{ vh / 2 - (b.top + b.height / 2) * H * s }}px">
+        <img src="/docs/{{ d.doc_id }}/page/{{ page }}.png?zoom=3" alt="page {{ page }}, zoomed">
+        <div class="hl" style="left:{{ b.left * 100 }}%;top:{{ b.top * 100 }}%;width:{{ b.width * 100 }}%;height:{{ b.height * 100 }}%"></div>
+      </div>
+    </div>
+  {% endif %}
+  <h2>Whole page {% if geo.box %}<small class="muted">the box marks the evidence</small>{% endif %}</h2>
+  <p class="small">
+    {% if page > 1 %}<a href="?doc_id={{ d.doc_id }}&page={{ page - 1 }}">← p. {{ page - 1 }}</a>{% endif %}
+    {% if page < geo.pages %}&nbsp; <a href="?doc_id={{ d.doc_id }}&page={{ page + 1 }}">p. {{ page + 1 }} →</a>{% endif %}
+  </p>
+  <div class="ev-page">
+    <img src="/docs/{{ d.doc_id }}/page/{{ page }}.png?zoom=1" alt="page {{ page }}">
+    {% if geo.box %}{% set b = geo.box %}<div class="hl" style="left:{{ b.left * 100 }}%;top:{{ b.top * 100 }}%;width:{{ b.width * 100 }}%;height:{{ b.height * 100 }}%"></div>{% endif %}
+  </div>
+{% else %}
+  <h2>Slide text <small class="muted">slides are not rendered</small></h2>
+  <pre class="ev-text">{{ text }}</pre>
+{% endif %}
+
+{% if on_page %}
+<h2>Read at this box <small class="muted">{{ on_page|length }} assertions</small></h2>
+<table>
+  <thead><tr><th>Attribute</th><th>Value as printed</th><th>Entity</th></tr></thead>
+  <tbody>{% for a in on_page %}<tr><td>{{ a.attribute }}</td><td>{{ a.value_raw }}</td>
+    <td class="mono">{% if a.entity_key %}<a href="/cases/{{ case.case_id }}/entity?key={{ a.entity_key|urlencode }}">{{ a.entity_key }}</a>{% endif %}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+{% endblock %}

@@ -36,3 +36,12 @@ h3 { font-size:13px; margin:12px 0 4px; }
 .st.pass { color:#1d6b35; border-color:#9fd3ae; background:#eef8f1; }
 .st.finding { color:#a32020; border-color:#e7b3b3; background:#fbefef; }
 .st.unevaluable { color:var(--muted); }
+
+/* evidence viewer */
+.ev-zoom { position:relative; overflow:hidden; border:1px solid var(--line); background:#fff; max-width:100%; }
+.ev-canvas { position:absolute; }
+.ev-canvas img, .ev-page img { display:block; width:100%; height:100%; }
+.ev-page { position:relative; border:1px solid var(--line); background:#fff; }
+.hl { position:absolute; outline:2px solid #e0301e; background:rgba(255,214,0,.28); box-shadow:0 0 0 4px rgba(224,48,30,.18); pointer-events:none; }
+.ev-text { white-space:pre-wrap; background:#fff; border:1px solid var(--line); padding:12px; font-size:12px; }
+.ev-page .hl { min-width:10px; min-height:10px; outline-width:3px; box-shadow:0 0 0 7px rgba(224,48,30,.35); }
