@@ -24,3 +24,15 @@ dl.facts { display:grid; grid-template-columns: 120px 1fr; gap:4px 12px; }
 dl.facts dt { color:var(--muted); }
 .pager { margin-top:12px; }
 @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+
+.small { font-size:12px; }
+.lead { font-size:15px; max-width:900px; }
+h3 { font-size:13px; margin:12px 0 4px; }
+.tabs a { margin-right:16px; text-decoration:none; padding:4px 0; }
+.tabs a.on { font-weight:600; border-bottom:2px solid var(--accent); }
+.pri { font-size:11px; font-weight:700; padding:1px 6px; border-radius:3px; color:#fff; }
+.pri.critical { background:#a32020; } .pri.major { background:#b76e00; } .pri.minor { background:#5b6b7a; } .pri.info { background:#9aa3ad; }
+.st { font-size:11px; padding:1px 6px; border-radius:3px; border:1px solid var(--line); }
+.st.pass { color:#1d6b35; border-color:#9fd3ae; background:#eef8f1; }
+.st.finding { color:#a32020; border-color:#e7b3b3; background:#fbefef; }
+.st.unevaluable { color:var(--muted); }

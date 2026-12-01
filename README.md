@@ -22,10 +22,19 @@ python -m venv .venv
 .venv\Scripts\uvicorn app.main:app --reload          # http://127.0.0.1:8000
 ```
 
-Tests (the acceptance test skips itself when `samples/` is absent):
+## Day 2 — PDF tables, pptx, first findings
 
 ```
-.venv\Scripts\python -m pytest -s tests/test_day1_acceptance.py
+.venv\Scripts\python -m app.cli ingest --case nh753b "samples/Cost Estimate - Road works (R4) (15.09.2026).xlsx" "samples/TCS Schedule NH-753B (02-09-2026).pdf" "samples/Schedule A (NH-753B).pdf" "samples/Schedule B (NH-753B).pdf" "samples/Schedule C (NH-753B).pdf" "samples/Schedule D (NH-753B).pdf" "samples/PATSC PPT (NH-753B) Netrang-Sagbara (R02).pptx"
+.venv\Scripts\python -m app.cli validate nh753b --all
+```
+
+Findings, passing checks and unevaluable checks are at `/cases/<case_id>/findings`.
+
+Tests (the acceptance tests skip themselves when `samples/` is absent):
+
+```
+.venv\Scripts\python -m pytest -s tests/test_day1_acceptance.py tests/test_day2_acceptance.py
 .venv\Scripts\python -m pytest
 ```
 

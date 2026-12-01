@@ -45,10 +45,19 @@ class Cell:
     row: int
     col: int
     value: Any
+    page: int | None = None                       # PDF page / pptx slide (1-based); None for xlsx
+    bbox: tuple[float, float, float, float] | None = None
 
     @property
-    def coord(self) -> str:
+    def coord(self) -> str | None:
+        """A1 coordinate for workbook cells; None for PDF/pptx cells (they carry page + bbox)."""
+        if self.page is not None:
+            return None
         return f"{get_column_letter(self.col)}{self.row}"
+
+    @property
+    def ref(self) -> str:
+        return self.coord or f"p{self.page}:r{self.row}c{self.col}"
 
 
 @dataclass

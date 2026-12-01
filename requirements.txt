@@ -7,3 +7,5 @@ rapidfuzz
 pydantic
 pytest
 httpx
+pdfplumber
+python-pptx

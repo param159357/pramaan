@@ -22,7 +22,8 @@ templates = Jinja2Templates(directory=str(WEB / "templates"))
 templates.env.filters["ch"] = format_chainage
 templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else []
 
-SAFE_NAME = re.compile(r"[^A-Za-z0-9._() +-]")
+SAFE_NAME = re.compile(r"[^A-Za-z0-9._() &+-]")
+ACCEPTED = (".xlsx", ".pdf", ".pptx")
 PAGE = 100
 
 
@@ -45,20 +46,49 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         return RedirectResponse(f"/cases/{cid}", status_code=303)
 
     @app.post("/cases/{case_id}/upload")
-    async def upload(case_id: str, file: UploadFile = File(...)):
+    async def upload(case_id: str, files: list[UploadFile] | None = File(None),
+                     file: UploadFile | None = File(None)):
         c = con()
         if not c.execute("SELECT 1 FROM cases WHERE case_id=?", (case_id,)).fetchone():
             raise HTTPException(404, "no such case")
-        name = SAFE_NAME.sub("_", Path(file.filename or "upload").name)
-        if Path(name).suffix.lower() != ".xlsx":
-            raise HTTPException(400, "Day 1 ingests .xlsx workbooks only")
+        files = list(files or []) + ([file] if file is not None else [])  # 'file' is the Day 1 field name
+        if not files:
+            raise HTTPException(400, "no file uploaded")
+        names = [SAFE_NAME.sub("_", Path(f.filename or "upload").name) for f in files]
+        bad = [n for n in names if Path(n).suffix.lower() not in ACCEPTED]
+        if bad:
+            raise HTTPException(400, f"unsupported file type: {', '.join(bad)} (accepted: {', '.join(ACCEPTED)})")
         dest_dir = app.state.db_path.parent / "uploads" / case_id
         dest_dir.mkdir(parents=True, exist_ok=True)
-        dest = dest_dir / name
-        dest.write_bytes(await file.read())
-        doc_id = store.add_document(c, case_id, dest, name)
-        store.ingest_workbook(c, case_id, doc_id)
+        for i, (f, name) in enumerate(zip(files, names)):
+            dest = dest_dir / name
+            dest.write_bytes(await f.read())
+            doc_id = store.add_document(c, case_id, dest, name)
+            # validate once, after the last document, not after each
+            store.ingest_document(c, case_id, doc_id, validate=(i == len(files) - 1))
         return RedirectResponse(f"/cases/{case_id}", status_code=303)
+
+    @app.get("/cases/{case_id}/findings", response_class=HTMLResponse)
+    def findings(request: Request, case_id: str, status: str = "finding"):
+        c = con()
+        case = c.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
+        if not case:
+            raise HTTPException(404, "no such case")
+        rows = store.list_observations(c, case_id, status if status != "all" else None)
+        counts = dict(c.execute("SELECT status, COUNT(*) FROM observations WHERE case_id=? GROUP BY status",
+                                (case_id,)).fetchall())
+        return templates.TemplateResponse(request, "findings.html",
+                                          dict(case=case, rows=rows, counts=counts, status=status))
+
+    @app.get("/cases/{case_id}/findings/{obs_id}", response_class=HTMLResponse)
+    def finding(request: Request, case_id: str, obs_id: str):
+        c = con()
+        o = c.execute("SELECT * FROM observations WHERE case_id=? AND obs_id=?", (case_id, obs_id)).fetchone()
+        if not o:
+            raise HTTPException(404, "no such observation")
+        case = c.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
+        return templates.TemplateResponse(request, "finding.html", dict(
+            case=case, o=o, detail=json.loads(o["detail"] or "{}"), evidence=json.loads(o["evidence"] or "[]")))
 
     @app.get("/cases/{case_id}", response_class=HTMLResponse)
     def case_view(request: Request, case_id: str):

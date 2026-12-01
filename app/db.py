@@ -90,7 +90,47 @@ CREATE TABLE IF NOT EXISTS datum_map (
   from_datum TEXT, to_datum TEXT,
   anchor_from INTEGER, anchor_to INTEGER, source TEXT
 );
+
+-- The record headers entity resolution needs. Persisted so re-resolving a case never
+-- re-reads its source files.
+CREATE TABLE IF NOT EXISTS records (
+  record_id TEXT NOT NULL, case_id TEXT NOT NULL, doc_id TEXT NOT NULL,
+  kind TEXT, table_id TEXT, sheet TEXT, row_no INTEGER,
+  entity_type TEXT, section TEXT, datum TEXT, ch_from_m INTEGER, ch_to_m INTEGER,
+  local_id TEXT, label TEXT, converted INTEGER DEFAULT 0,
+  extractor TEXT, confidence REAL,
+  PRIMARY KEY (case_id, record_id)
+);
+
+-- Page (PDF) or slide (pptx) text and class. Feeds the template check and evidence.
+CREATE TABLE IF NOT EXISTS pages (
+  doc_id TEXT NOT NULL, page_no INTEGER NOT NULL,
+  kind TEXT, n_chars INTEGER, n_images INTEGER, image_frac REAL, text TEXT,
+  PRIMARY KEY (doc_id, page_no)
+);
+
+-- Check results: findings, passes and unevaluable checks. Priority and confidence are two
+-- independent axes and are stored separately; nothing multiplies them.
+CREATE TABLE IF NOT EXISTS observations (
+  obs_id TEXT NOT NULL, case_id TEXT NOT NULL,
+  check_id TEXT NOT NULL, family TEXT,
+  status TEXT NOT NULL,       -- 'finding' | 'pass' | 'unevaluable'
+  title TEXT, summary TEXT,
+  impact TEXT,                -- SAFETY_CRITICAL | CONTRACTUAL | QUANTITY | FINANCIAL | DOCUMENTATION
+  priority TEXT,              -- CRITICAL | MAJOR | MINOR | INFO
+  confidence REAL, confidence_band TEXT,
+  datum TEXT,                 -- required whenever the observation cites chainage
+  detail TEXT,                -- JSON: tables and figures for the page
+  evidence TEXT,              -- JSON list of {doc_id, doc, sheet, cell, page_no, bbox, value, note}
+  PRIMARY KEY (case_id, obs_id)
+);
 """
+
+MIGRATIONS = [
+    "ALTER TABLE documents ADD COLUMN role TEXT",
+    "ALTER TABLE documents ADD COLUMN role_label TEXT",
+    "ALTER TABLE sheet_tables ADD COLUMN pages TEXT",
+]
 
 
 def connect(path: Path | str | None = None) -> sqlite3.Connection:
@@ -107,6 +147,12 @@ def init_db(path: Path | str | None = None) -> Path:
     p = Path(path or config.DB_PATH)
     con = connect(p)
     con.executescript(SCHEMA)
+    for stmt in MIGRATIONS:
+        try:
+            con.execute(stmt)
+        except sqlite3.OperationalError as exc:  # column already present
+            if "duplicate column" not in str(exc):
+                raise
     con.commit()
     con.close()
     return p

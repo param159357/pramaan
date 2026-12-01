@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ o.check_id }} — {{ case.name }}{% endblock %}
+{% macro table_of(rows) %}
+  {% if rows and rows[0] is mapping %}
+  <table>
+    <thead><tr>{% for k in rows[0].keys() %}<th>{{ k|replace('_', ' ') }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in rows %}<tr>{% for k in rows[0].keys() %}<td>{{ r.get(k, '') }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p>{{ rows|join(', ') }}</p>{% endif %}
+{% endmacro %}
+{% block body %}
+<p class="muted"><a href="/cases/{{ case.case_id }}/findings?status={{ o.status }}">← observations</a></p>
+<h1><span class="mono">{{ o.check_id }}</span> {{ o.title }}</h1>
+<dl class="facts">
+  <dt>Status</dt><dd><span class="st {{ o.status }}">{{ o.status }}</span></dd>
+  {% if o.status == 'finding' %}<dt>Priority</dt><dd><span class="pri {{ o.priority|lower }}">{{ o.priority }}</span> <span class="muted">impact: {{ o.impact|replace('_', ' ')|lower }}</span></dd>{% endif %}
+  <dt>Confidence</dt><dd>{{ o.confidence_band }} ({{ '%.2f' % o.confidence }}){% if o.status == 'finding' and o.confidence_band != 'HIGH' %} — <span class="warn">verify first</span>{% endif %}</dd>
+  {% if o.datum %}<dt>Datum</dt><dd><b>{{ o.datum }}</b> chainage</dd>{% endif %}
+</dl>
+<p class="lead">{{ o.summary }}</p>
+
+{% for key, val in detail.items() %}
+  {% if val is sequence and val is not string and val|length > 0 %}
+    <h2>{{ key|replace('_', ' ')|capitalize }}</h2>{{ table_of(val) }}
+  {% elif val is mapping and val %}
+    <h2>{{ key|replace('_', ' ')|capitalize }}</h2>
+    {% for k, v in val.items() %}<h3>({{ k }})</h3>{{ table_of(v) if v is sequence and v is not string else v }}{% endfor %}
+  {% elif val is not sequence or val is string %}
+    {% if val not in (none, '', []) %}<p><span class="muted">{{ key|replace('_', ' ') }}:</span> {{ val }}</p>{% endif %}
+  {% endif %}
+{% endfor %}
+
+<h2>Evidence <small class="muted">{{ evidence|length }} cited cells</small></h2>
+<table>
+  <thead><tr><th>Document</th><th>Where</th><th>Attribute</th><th>Value as printed</th><th>Note</th><th class="num">Conf.</th></tr></thead>
+  <tbody>{% for e in evidence %}
+    <tr><td>{{ e.doc or e.doc_id }}</td>
+        <td class="mono">{% if e.sheet %}{{ e.sheet }}!{{ e.cell }}{% elif e.page_no %}p. {{ e.page_no }}{% if e.bbox %} <span class="muted">{{ e.bbox }}</span>{% endif %}{% endif %}</td>
+        <td>{{ e.attribute or '' }}</td><td>{{ e.value if e.value is not none else '' }}</td><td>{{ e.note or '' }}</td>
+        <td class="num">{{ '%.2f' % e.confidence if e.confidence is not none else '' }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No cell-level evidence (aggregate check).</td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}

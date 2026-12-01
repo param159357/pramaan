@@ -8,9 +8,12 @@ import uuid
 from pathlib import Path
 
 from app import config, db
-from app.ingest.load import SourceRecord, load_records
-from app.ingest.workbook import SheetProfile, profile_workbook
-from app.model.resolve import Entity, Resolution, resolve_all
+from app.ingest.classify import classify_document
+from app.ingest.load import SourceRecord, load_records, records_from_tables
+from app.ingest.pdf import PdfResult, read_pdf
+from app.ingest.pptx import read_pptx
+from app.ingest.workbook import SheetProfile, Table, profile_workbook
+from app.model.resolve import resolve_all
 
 
 def new_id(prefix: str) -> str:
@@ -43,14 +46,31 @@ def add_document(con: sqlite3.Connection, case_id: str, path: Path, filename: st
     return did
 
 
-def ingest_workbook(con: sqlite3.Connection, case_id: str, doc_id: str) -> dict:
-    """Profile every sheet, load the Day-1 sheets as assertions, resolve entities."""
+def ingest_document(con: sqlite3.Connection, case_id: str, doc_id: str, validate: bool = True) -> dict:
+    """Read one document (xlsx / pdf / pptx), store its assertions, re-resolve, re-validate."""
     doc = con.execute("SELECT * FROM documents WHERE doc_id=?", (doc_id,)).fetchone()
+    stats: dict = {}
     try:
-        profiles, _ = profile_workbook(doc["path"], doc_id)
-        _store_profiles(con, doc_id, profiles)
-        records, loaded = load_records(case_id, doc_id, profiles)
-        con.executemany("UPDATE sheets SET loaded=1 WHERE doc_id=? AND sheet=?", [(doc_id, s) for s in loaded])
+        if doc["kind"] == "xlsx":
+            profiles, _ = profile_workbook(doc["path"], doc_id)
+            _store_profiles(con, doc_id, profiles)
+            records, loaded = load_records(case_id, doc_id, profiles)
+            con.executemany("UPDATE sheets SET loaded=1 WHERE doc_id=? AND sheet=?", [(doc_id, s) for s in loaded])
+            first_text = " ".join(p.sheet for p in profiles)
+            stats.update(sheets=len(profiles), sheets_loaded=len(loaded))
+        elif doc["kind"] in ("pdf", "pptx"):
+            res = read_pdf(doc["path"], doc_id) if doc["kind"] == "pdf" else read_pptx(doc["path"], doc_id)
+            _store_pages(con, doc_id, res)
+            records = records_from_tables(case_id, doc_id, res.tables, doc["kind"])
+            first_text = res.pages[0].text if res.pages else ""
+            kinds: dict[str, int] = {}
+            for pg in res.pages:
+                kinds[pg.kind] = kinds.get(pg.kind, 0) + 1
+            stats.update(pages=len(res.pages), page_kinds=kinds, tables=len(res.tables))
+        else:
+            raise ValueError(f"unsupported document kind: {doc['kind']}")
+        role, label = classify_document(doc["filename"], first_text)
+        con.execute("UPDATE documents SET role=?, role_label=? WHERE doc_id=?", (role, label, doc_id))
         _store_records(con, case_id, doc_id, records)
         con.execute("UPDATE documents SET status='loaded', error=NULL WHERE doc_id=?", (doc_id,))
         con.commit()
@@ -59,9 +79,16 @@ def ingest_workbook(con: sqlite3.Connection, case_id: str, doc_id: str) -> dict:
         con.execute("UPDATE documents SET status='failed', error=? WHERE doc_id=?", (repr(exc), doc_id))
         con.commit()
         raise
-    stats = rebuild_entities(con, case_id, {doc_id: records})
-    stats.update(sheets=len(profiles), sheets_loaded=len(loaded), records=len(records))
+    stats.update(rebuild_entities(con, case_id))
+    stats.update(records=len(records), role=role)
+    if validate:
+        from app.validate.run import run_all
+        stats["observations"] = run_all(con, case_id)
     return stats
+
+
+# Day 1 name, kept for the CLI and tests.
+ingest_workbook = ingest_document
 
 
 def _store_profiles(con: sqlite3.Connection, doc_id: str, profiles: list[SheetProfile]) -> None:
@@ -75,40 +102,65 @@ def _store_profiles(con: sqlite3.Connection, doc_id: str, profiles: list[SheetPr
             (doc_id, p.sheet, p.index, p.max_row, p.max_col, p.n_cells, p.n_numeric, p.n_text, p.n_error,
              json.dumps(p.error_cells), p.pair_kind, p.pair_with, len(p.tables), nq))
         for t in p.tables:
-            f, l = t.first_last()
-            con.execute(
-                "INSERT INTO sheet_tables(table_id, doc_id, sheet, header_rows, first_data_row, last_data_row,"
-                " n_data_rows, headers, status, reasons, notes) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                (t.table_id, doc_id, p.sheet, json.dumps(t.header_rows), f, l, len(t.data_records),
-                 json.dumps({str(k): v for k, v in t.headers.items()}), t.status,
-                 json.dumps(t.reasons), json.dumps(t.notes)))
+            _store_table(con, doc_id, p.sheet, t)
+
+
+def _store_table(con: sqlite3.Connection, doc_id: str, where: str, t: Table) -> None:
+    f, l = t.first_last()
+    pages = sorted({c.page for r in t.records for c in r.cells.values() if c.page is not None})
+    con.execute(
+        "INSERT INTO sheet_tables(table_id, doc_id, sheet, header_rows, first_data_row, last_data_row,"
+        " n_data_rows, headers, status, reasons, notes, pages) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (t.table_id, doc_id, where, json.dumps(t.header_rows), f, l, len(t.data_records),
+         json.dumps({str(k): v for k, v in t.headers.items()}), t.status,
+         json.dumps(t.reasons), json.dumps(t.notes), json.dumps(pages) if pages else None))
+
+
+def _store_pages(con: sqlite3.Connection, doc_id: str, res: PdfResult) -> None:
+    con.execute("DELETE FROM pages WHERE doc_id=?", (doc_id,))
+    con.execute("DELETE FROM sheet_tables WHERE doc_id=?", (doc_id,))
+    con.executemany("INSERT INTO pages(doc_id, page_no, kind, n_chars, n_images, image_frac, text) VALUES (?,?,?,?,?,?,?)",
+                    [(doc_id, p.page_no, p.kind, p.n_chars, p.n_images, p.image_frac, p.text) for p in res.pages])
+    for t in res.tables:
+        _store_table(con, doc_id, t.table_id.split(":", 1)[1], t)
 
 
 ASSERTION_COLS = ["assertion_id", "case_id", "entity_key", "entity_type", "alignment", "section", "datum",
                   "ch_from_m", "ch_to_m", "attribute", "value_raw", "value_norm", "unit", "doc_id", "page_no",
                   "sheet", "cell", "table_id", "row_no", "bbox", "extractor", "confidence", "record_id"]
+RECORD_COLS = ["record_id", "case_id", "doc_id", "kind", "table_id", "sheet", "row_no", "entity_type", "section",
+               "datum", "ch_from_m", "ch_to_m", "local_id", "label", "converted", "extractor", "confidence"]
 
 
 def _store_records(con: sqlite3.Connection, case_id: str, doc_id: str, records: list[SourceRecord]) -> None:
     con.execute("DELETE FROM assertions WHERE case_id=? AND doc_id=?", (case_id, doc_id))
+    con.execute("DELETE FROM records WHERE case_id=? AND doc_id=?", (case_id, doc_id))
     rows = []
     for rec in records:
         for a in rec.assertions:
             a = dict(a)
-            a["assertion_id"] = f"{rec.record_id}:{a['cell']}:{a['attribute']}"
+            where = a["cell"] or f"p{a['page_no']}"
+            a["assertion_id"] = f"{rec.record_id}:{where}:{a['attribute']}"
             a["entity_key"] = None
             rows.append(tuple(a.get(c) for c in ASSERTION_COLS))
     con.executemany(f"INSERT INTO assertions({','.join(ASSERTION_COLS)}) VALUES ({','.join('?' * len(ASSERTION_COLS))})",
                     rows)
+    con.executemany(f"INSERT INTO records({','.join(RECORD_COLS)}) VALUES ({','.join('?' * len(RECORD_COLS))})",
+                    [(r.record_id, case_id, doc_id, r.kind, r.table_id, r.sheet, r.row_no, r.entity_type, r.section,
+                      r.datum, r.ch_from, r.ch_to, r.local_id, r.label, int(r.converted), r.extractor, r.confidence)
+                     for r in records])
 
 
-def rebuild_entities(con: sqlite3.Connection, case_id: str,
-                     known: dict[str, list[SourceRecord]] | None = None) -> dict:
-    """(Re)run resolution over every record of every loaded document in the case.
+def load_case_records(con: sqlite3.Connection, case_id: str) -> list[SourceRecord]:
+    return [SourceRecord(r["record_id"], r["kind"], r["table_id"], r["sheet"], r["row_no"], r["entity_type"],
+                         r["section"], r["datum"], r["ch_from_m"], r["ch_to_m"], r["local_id"], r["label"],
+                         bool(r["converted"]), extractor=r["extractor"], confidence=r["confidence"])
+            for r in con.execute("SELECT * FROM records WHERE case_id=?", (case_id,))]
 
-    `known` maps doc_id → records already in memory, so a fresh ingest is not re-read.
-    """
-    records = _records_with_ids(con, case_id, known or {})
+
+def rebuild_entities(con: sqlite3.Connection, case_id: str) -> dict:
+    """(Re)run resolution over every stored record of the case. No file is re-read."""
+    records = load_case_records(con, case_id)
     entities, resolutions = resolve_all(records)
     con.execute("DELETE FROM entities WHERE case_id=?", (case_id,))
     con.execute("DELETE FROM resolutions WHERE case_id=?", (case_id,))
@@ -136,23 +188,6 @@ def rebuild_entities(con: sqlite3.Connection, case_id: str,
     return {"entities": len(entities), "resolutions": len(resolutions), "tiers": tiers}
 
 
-def _records_with_ids(con: sqlite3.Connection, case_id: str,
-                      known: dict[str, list[SourceRecord]]) -> list[SourceRecord]:
-    """Records rebuilt from the DB, with local ids and labels re-derived from the sheet adapters."""
-    # The adapters are the source of truth for local ids; re-running them is cheap and keeps
-    # resolution reproducible from the stored documents alone.
-    out: list[SourceRecord] = []
-    for d in con.execute("SELECT doc_id, path FROM documents WHERE case_id=? AND status='loaded' AND kind='xlsx'",
-                         (case_id,)):
-        if d["doc_id"] in known:
-            out.extend(known[d["doc_id"]])
-            continue
-        profiles, _ = profile_workbook(d["path"], d["doc_id"])
-        recs, _ = load_records(case_id, d["doc_id"], profiles)
-        out.extend(recs)
-    return out
-
-
 # ---- queries ---------------------------------------------------------------
 
 def list_cases(con):
@@ -178,7 +213,13 @@ def case_summary(con, case_id: str) -> dict:
     tiers = con.execute("SELECT tier, COUNT(*) n FROM resolutions WHERE case_id=? GROUP BY tier ORDER BY tier",
                         (case_id,)).fetchall()
     datum = con.execute("SELECT * FROM datum_map WHERE case_id=?", (case_id,)).fetchall()
-    return dict(case=case, docs=docs, sheets=sheets, tables=tables, by_type=by_type, tiers=tiers, datum=datum)
+    obs_counts = dict(con.execute("SELECT status, COUNT(*) FROM observations WHERE case_id=? GROUP BY status",
+                                  (case_id,)).fetchall())
+    top = list_observations(con, case_id, "finding")[:6]
+    page_counts = {r["doc_id"]: r for r in con.execute(
+        "SELECT doc_id, COUNT(*) n, SUM(kind='scanned') scanned FROM pages GROUP BY doc_id")}
+    return dict(case=case, docs=docs, sheets=sheets, tables=tables, by_type=by_type, tiers=tiers, datum=datum,
+                obs_counts=obs_counts, top=top, page_counts=page_counts)
 
 
 def list_entities(con, case_id: str, entity_type: str | None = None, q: str | None = None,
@@ -206,3 +247,17 @@ def entity_detail(con, case_id: str, key: str):
     r = con.execute("SELECT * FROM resolutions WHERE case_id=? AND entity_key=? ORDER BY record_id",
                     (case_id, key)).fetchall()
     return e, a, r
+
+
+PRIORITY_ORDER = "CASE priority WHEN 'CRITICAL' THEN 0 WHEN 'MAJOR' THEN 1 WHEN 'MINOR' THEN 2 ELSE 3 END"
+STATUS_ORDER = "CASE status WHEN 'finding' THEN 0 WHEN 'pass' THEN 1 ELSE 2 END"
+
+
+def list_observations(con, case_id: str, status: str | None = None):
+    """Findings first; within a band, priority then confidence. The two axes are sorted, never multiplied."""
+    where, args = "case_id=?", [case_id]
+    if status:
+        where += " AND status=?"
+        args.append(status)
+    return con.execute(f"SELECT * FROM observations WHERE {where}"
+                       f" ORDER BY {STATUS_ORDER}, {PRIORITY_ORDER}, confidence DESC, check_id, title", args).fetchall()

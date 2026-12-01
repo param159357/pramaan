@@ -6,19 +6,34 @@
 <section>
   <h2>Upload</h2>
   <form method="post" action="/cases/{{ case.case_id }}/upload" enctype="multipart/form-data" class="inline">
-    <input type="file" name="file" accept=".xlsx" required>
+    <input type="file" name="files" accept=".xlsx,.pdf,.pptx" multiple required>
     <button>Upload &amp; ingest</button>
-    <span class="muted">Day 1: .xlsx workbooks. Profiling, header detection, load, resolution.</span>
+    <span class="muted">.xlsx, .pdf, .pptx — several at once. Checks run after the last file.</span>
   </form>
 </section>
+
+{% if obs_counts %}
+<section>
+  <h2>Observations <small class="muted"><a href="/cases/{{ case.case_id }}/findings">{{ obs_counts.get('finding', 0) }} findings</a> ·
+    <a href="/cases/{{ case.case_id }}/findings?status=pass">{{ obs_counts.get('pass', 0) }} passing checks</a> ·
+    <a href="/cases/{{ case.case_id }}/findings?status=unevaluable">{{ obs_counts.get('unevaluable', 0) }} not evaluable</a></small></h2>
+  <table><tbody>{% for o in top %}
+    <tr><td class="mono">{{ o.check_id }}</td><td><span class="pri {{ o.priority|lower }}">{{ o.priority }}</span></td>
+        <td><a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a></td></tr>
+  {% endfor %}</tbody></table>
+</section>
+{% endif %}
 
 <section>
   <h2>Documents</h2>
   <table>
-    <thead><tr><th>File</th><th>Kind</th><th>Status</th><th>SHA-256</th></tr></thead>
+    <thead><tr><th>File</th><th>Role</th><th>Kind</th><th class="num">Pages</th><th>Status</th><th>SHA-256</th></tr></thead>
     <tbody>{% for d in docs %}
-      <tr><td>{{ d.filename }}</td><td>{{ d.kind }}</td><td>{{ d.status }}{% if d.error %} — <span class="bad">{{ d.error }}</span>{% endif %}</td><td class="mono">{{ d.sha256[:12] }}…</td></tr>
-    {% else %}<tr><td colspan="4" class="muted">Nothing uploaded.</td></tr>{% endfor %}</tbody>
+      {% set pc = page_counts.get(d.doc_id) %}
+      <tr><td>{{ d.filename }}</td><td>{{ d.role_label or '' }}</td><td>{{ d.kind }}</td>
+          <td class="num">{% if pc %}{{ pc.n }}{% if pc.scanned %} <span class="warn">({{ pc.scanned }} scanned)</span>{% endif %}{% endif %}</td>
+          <td>{{ d.status }}{% if d.error %} — <span class="bad">{{ d.error }}</span>{% endif %}</td><td class="mono">{{ d.sha256[:12] }}…</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">Nothing uploaded.</td></tr>{% endfor %}</tbody>
   </table>
 </section>
 

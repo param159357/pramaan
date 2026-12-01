@@ -1,10 +1,12 @@
-"""Sheet adapters: detected tables → source records → assertions.
+"""Adapters: detected tables → source records → assertions.
 
-Day 1 loads: TCS Schedule, MCW VOL, RA, RECAP (HAM), and the structure sheets.
-Adapters are declarative (SheetSpec); the walking code is shared.
+Workbook sheets are matched by name (SPECS). PDF and pptx tables are matched by their
+headers (TABLE_SPECS), so a TCS table is recognised in whichever document carries it.
+Adapters are declarative; the walking code is shared.
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -41,6 +43,7 @@ SPECS: dict[str, SheetSpec] = {s.sheet: s for s in [
     # Item number alone is the identity: it is what the Abs-* sheets cite.
     SheetSpec("RA", "keyed", "RATE_ITEM", id_cols=[r"^ITEM NO$"]),
     SheetSpec("RECAP (HAM)", "keyed", "COST_LINE", id_cols=[r"^Sr\. No\.$", r"^Description$"]),
+    SheetSpec("RECAP (EPC)", "keyed", "COST_LINE", id_cols=[r"^Sr\. No\.$", r"^Description$"]),
     *[SheetSpec(name, "point", "STRUCTURE", ch_col=STRUCTURE_CH_COLS, type_cols=STRUCTURE_TYPE_COLS)
       for name in ("Minor Bridge", "Minor Bridge (2)", "Major Bridge", "Culvert", "CD Works",
                    "Bridge", "Grade Separator", "Grade Seperator")],
@@ -51,25 +54,28 @@ ATTR_MAP: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), a) for p, a in [
     (r"^Sr\. ?No\.?$|^Sl\. ?No\.?$", "sr_no"),
     (r"^Length \(m\)$", "length_m"),
     (r"^Length \(Km\)$", "length_km"),
-    (r"^TCS No\.$|^TCS  No\.$|^TCS$", "tcs_code"),
+    (r"^TCS\s+No\.?$|^TCS$", "tcs_code"),
     (r"^Existing Chainage$", "existing_chainage"),
     (r"^Existing Chainage \[\+1\]$", "existing_reverse_chainage"),
     (r"^Design Chainage$|^Chainage$", "design_chainage"),
     (r"^Design Chainage \[\+1\]$|^Reverse Chainage$", "design_reverse_chainage"),
-    (r"^Chainage \(km\) / From$", "ch_from"),
-    (r"^Chainage \(km\) / To$", "ch_to"),
+    (r"existing chainage.*/ From$", "existing_ch_from"),
+    (r"existing chainage.*/ To$", "existing_ch_to"),
+    (r"chainage.*/ From$", "ch_from"),
+    (r"chainage.*/ To$", "ch_to"),
     (r"^Terrain Classification$", "terrain"),
     (r"^Terrain Classification \[\+1\]$", "land_use"),
     (r"^Proposed Type of structure$", "proposed_structure_type"),
     (r"^Type of structure$", "existing_structure_type"),
     (r"^Structure$", "structure_type"),
     (r"^Amount \(Rs\.\)$|^Amount$", "amount_rs"),
-    (r"^Amount \(Rs\. Cr\.\)$", "amount_cr"),
+    (r"^Amount \((?:Rs\.? )?Cr\.?\)$", "amount_cr"),
+    (r"^Description$", "description"),
     (r"^ITEM NO$", "item_no"), (r"^ITEM$", "item"), (r"^RATE$", "rate"), (r"^UNIT$", "unit"),
     (r"^RATE \[col H\]$", "rate_alt"),
 ]]
 
-EXISTING_ATTRS = {"existing_chainage", "existing_reverse_chainage"}
+EXISTING_ATTRS = {"existing_chainage", "existing_reverse_chainage", "existing_ch_from", "existing_ch_to"}
 DESIGN_CH_ATTRS = {"design_chainage", "design_reverse_chainage", "ch_from", "ch_to"}
 UNIT_RE = re.compile(r"\(([^()]*?)\)\s*$")
 
@@ -98,7 +104,7 @@ class SourceRecord:
     record_id: str
     kind: str                     # 'row' | 'side' | 'total'
     table_id: str
-    sheet: str
+    sheet: str | None             # workbook sheet; None for PDF/pptx (cells carry page + bbox)
     row_no: int
     entity_type: str
     section: str | None
@@ -109,10 +115,17 @@ class SourceRecord:
     label: str | None
     converted: bool = False
     assertions: list[dict] = field(default_factory=list)
+    extractor: str = "xlsx"
+    confidence: float = 1.0
 
     @property
     def family(self) -> str:
         return family_of(self.entity_type)
+
+
+def _where(t: Table) -> str:
+    """Human location of a table: the sheet name, or 'p14:T2' / 's26:T1' for PDF / pptx."""
+    return t.sheet or t.table_id.split(":", 1)[1]
 
 
 def _find_col(t: Table, patterns: list[str]) -> str | None:
@@ -135,9 +148,10 @@ def _assertion(case_id: str, doc_id: str, rec: SourceRecord, attribute: str, cel
         section=rec.section, datum=datum, ch_from_m=rec.ch_from, ch_to_m=rec.ch_to,
         attribute=attribute, value_raw=None if raw is None else str(raw), value_norm=vn,
         unit=unit if unit is not None else (unit_of(header) if header else None),
-        doc_id=doc_id, page_no=None, sheet=rec.sheet, cell=cell.coord,
-        table_id=rec.table_id, row_no=cell.row, bbox=None,
-        extractor="xlsx", confidence=1.0, record_id=rec.record_id,
+        doc_id=doc_id, page_no=cell.page, sheet=rec.sheet, cell=cell.coord,
+        table_id=rec.table_id, row_no=cell.row,
+        bbox=None if cell.bbox is None else json.dumps([round(x, 1) for x in cell.bbox]),
+        extractor=rec.extractor, confidence=rec.confidence, record_id=rec.record_id,
     )
 
 
@@ -205,10 +219,9 @@ def _primary_records(case_id: str, doc_id: str, t: Table, spec: SheetSpec) -> li
             rec = SourceRecord(rid, "total", t.table_id, t.sheet, r.row_no, "TABLE_TOTAL", spec.section,
                                None, None, None, f"{t.table_id}:r{r.row_no}", _first_text(r))
             _row_attrs(case_id, doc_id, rec, r)
-            if spec.mode == "keyed":   # RECAP totals are cost lines in their own right
+            if spec.entity_type == "COST_LINE":   # a cost abstract's totals are cost lines in their own right
                 rec.entity_type = spec.entity_type
-                rec.kind = "row"
-                rec.local_id = _keyed_id(r, id_cols) or rec.local_id
+                rec.local_id = _cost_line_id(t, r, id_cols) or rec.local_id
                 for a in rec.assertions:
                     a["entity_type"] = rec.entity_type
             out.append(rec)
@@ -222,10 +235,10 @@ def _primary_records(case_id: str, doc_id: str, t: Table, spec: SheetSpec) -> li
             ch_from = parse_chainage(r.cells[from_col].value) if from_col in r.cells else None
             ch_to = parse_chainage(r.cells[to_col].value) if to_col in r.cells else None
             datum = config.DATUM_DESIGN
-            tcs = r.cells.get(_find_col(t, [r"^TCS No\.$"]) or "")
+            tcs = r.cells.get(_find_col(t, [r"^TCS\s+No\.?$"]) or "")
             label = norm_value(tcs.value) if tcs else None
             if ch_from is None or ch_to is None:
-                local_id = f"{t.sheet} r{r.row_no}"
+                local_id = f"{_where(t)} r{r.row_no}"
         elif spec.mode == "point":
             datum = config.DATUM_DESIGN
             ch_from = parse_chainage(r.cells[ch_col].value) if ch_col in r.cells else None
@@ -241,9 +254,12 @@ def _primary_records(case_id: str, doc_id: str, t: Table, spec: SheetSpec) -> li
                         break
                 etype = etype or norm_structure_type(r.group) or "STRUCTURE_UNKNOWN"
             if ch_from is None:
-                local_id = f"{t.sheet} r{r.row_no}"
+                local_id = f"{_where(t)} r{r.row_no}"
         else:  # keyed
-            local_id = _keyed_id(r, id_cols) or f"{t.sheet} r{r.row_no}"
+            if spec.entity_type == "COST_LINE":
+                local_id = _cost_line_id(t, r, id_cols) or f"{_where(t)} r{r.row_no}"
+            else:
+                local_id = _keyed_id(r, id_cols) or f"{_where(t)} r{r.row_no}"
             label = _first_text(r)
         if spec.mode != "keyed" and ch_from is None and not any(
                 not is_error(c.value) for c in r.cells.values()):
@@ -253,6 +269,13 @@ def _primary_records(case_id: str, doc_id: str, t: Table, spec: SheetSpec) -> li
         _row_attrs(case_id, doc_id, rec, r)
         out.append(rec)
     return out
+
+
+def _cost_line_id(t: Table, r: Record, id_cols: list[str]) -> str | None:
+    """A cost line belongs to its abstract: 'Total Project Cost' in RECAP (HAM), RECAP (EPC) and
+    the PATSC deck are three statements to reconcile (P-08), not one entity."""
+    k = _keyed_id(r, id_cols)
+    return f"{_where(t)}/{k}" if k else None
 
 
 def _keyed_id(r: Record, id_cols: list[str]) -> str | None:
@@ -272,7 +295,7 @@ def _summary_records(case_id: str, doc_id: str, t: Table, spec: SheetSpec, ti: i
         kind = "total" if r.kind == "total" else "row"
         etype = "TABLE_TOTAL" if kind == "total" else "SUMMARY_ROW"
         rec = SourceRecord(f"{t.table_id}:r{r.row_no}", kind, t.table_id, t.sheet, r.row_no, etype,
-                           spec.section, None, None, None, f"{t.sheet}/T{ti}/{label}", label)
+                           spec.section, None, None, None, f"{_where(t)}/T{ti}/{label}", label)
         _row_attrs(case_id, doc_id, rec, r)
         out.append(rec)
     return out
@@ -283,10 +306,52 @@ def _side_records(case_id: str, doc_id: str, t: Table, spec: SheetSpec) -> list[
     for s in t.side:
         rec = SourceRecord(f"{t.table_id}:side:{s.value_cell.coord}", "side", t.table_id + ":side", t.sheet,
                            s.value_cell.row, spec.side_entity, spec.section, None, None, None,
-                           f"{t.sheet}/{s.label}", s.label)
+                           f"{_where(t)}/{s.label}", s.label)
         rec.assertions.append(_assertion(case_id, doc_id, rec, "label", s.label_cell, None, None))
         rec.assertions.append(_assertion(case_id, doc_id, rec, "value", s.value_cell, None, None, unit=s.unit))
         out.append(rec)
+    return out
+
+
+# ---- PDF / pptx tables: matched by header, not by sheet name ---------------------
+
+TABLE_SPECS: list[tuple[list[str], SheetSpec]] = [
+    # every regex must match some header of the table
+    ([r"chainage.*/ From$", r"chainage.*/ To$", r"^TCS\s+No\.?$"],
+     SheetSpec("*tcs*", "interval", "TCS_SEGMENT", section="MCW", from_col=r"chainage.*/ From$",
+               to_col=r"chainage.*/ To$")),
+    ([r"^Sr\.? ?No\.?$", r"^Description$", r"^Amount"],
+     SheetSpec("*cost*", "keyed", "COST_LINE", id_cols=[r"^Sr\.? ?No\.?$", r"^Description$"])),
+]
+GENERIC_SPEC = SheetSpec("*generic*", "keyed", "TABLE_ROW", id_cols=[])
+
+
+def spec_for_table(t: Table) -> SheetSpec:
+    heads = list(t.headers.values())
+    for pats, spec in TABLE_SPECS:
+        if all(any(re.search(p, h, re.I) for h in heads) for p in pats):
+            return spec
+    return GENERIC_SPEC
+
+
+def records_from_tables(case_id: str, doc_id: str, tables: list[Table], extractor: str) -> list[SourceRecord]:
+    """Records from PDF/pptx tables. Unverified rows (strategy-B cross-check failed) carry 0.85."""
+    out: list[SourceRecord] = []
+    for ti, t in enumerate(tables, 1):
+        if t.status != "ok":
+            continue
+        spec = spec_for_table(t)
+        ext = "pdf-text" if t.table_id.split(":")[-1].startswith("X") else extractor
+        recs = _primary_records(case_id, doc_id, t, spec)
+        verified = {r.row_no: getattr(r, "verified", True) for r in t.records}
+        for rec in recs:
+            rec.extractor = ext
+            rec.confidence = 1.0 if verified.get(rec.row_no, True) else 0.85
+            if spec is GENERIC_SPEC and rec.entity_type != "TABLE_TOTAL":
+                rec.local_id = f"{_where(t)} r{rec.row_no}"
+            for a in rec.assertions:
+                a["extractor"], a["confidence"] = rec.extractor, rec.confidence
+        out.extend(recs)
     return out
 
 

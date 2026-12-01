@@ -1,0 +1,83 @@
+"""Residual template text (CHK-24): text carried over from another project or never filled in.
+
+TPL-01  an unfilled placeholder: '[plain/rolling]', '[ ]', 'XXX', '<insert …>'
+TPL-02  a chainage range lying far outside this project, in both datums
+TPL-03  another Indian state named as if it were this project's
+Signals found on one page or slide are reported together, quoting the text.
+"""
+from __future__ import annotations
+
+import re
+
+from app import config
+from app.observe import priority as P
+from app.observe.observation import FINDING, PASS, Observation
+
+PLACEHOLDER = re.compile(r"\[\s*[A-Za-z][A-Za-z ]*(?:/[A-Za-z ]+)+\s*\]|\[\s*\]|\bX{3,}\b|<\s*insert[^>]*>", re.I)
+RANGE = re.compile(r"(?i)\b(?:km|ch)\.?\s*(\d{1,3})\s*[.+]\s*(\d{3})\b\s*(?:to|-|–)\s*(?:km|ch)?\.?\s*(\d{1,3})\s*[.+]\s*(\d{3})\b")
+STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Haryana",
+          "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Manipur", "Meghalaya",
+          "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana",
+          "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal"]
+STATE_RE = re.compile(r"\b(" + "|".join(map(re.escape, STATES)) + r")\b")
+NH_RE = re.compile(r"(?i)\bNH[-\s]?(\d{1,3}[A-Z]?)\b")
+PROJECT_STATES = {"Gujarat", "Maharashtra"}
+MARGIN_M = 1_000   # a range is residual text when it does not overlap the project at all
+
+
+def _project_span() -> tuple[int, int]:
+    lo = min(config.PROJECT_EXTENT_DESIGN[0], *(a["anchor_from"] for a in config.DATUM_SEED if a["kind"] == "anchor"))
+    hi = max(config.PROJECT_EXTENT_DESIGN[1], *(a["anchor_from"] for a in config.DATUM_SEED if a["kind"] == "anchor"))
+    return lo - MARGIN_M, hi + MARGIN_M
+
+
+def _quote(text: str, start: int, end: int, pad: int = 90) -> str:
+    a, b = max(0, start - pad), min(len(text), end + pad)
+    return ("…" if a else "") + re.sub(r"\s+", " ", text[a:b]).strip() + ("…" if b < len(text) else "")
+
+
+def scan(text: str) -> list[tuple[str, str, str]]:
+    """[(signal, matched, quote)] for one page of text."""
+    hits = []
+    for m in PLACEHOLDER.finditer(text):
+        hits.append(("unfilled placeholder", m.group(0), _quote(text, m.start(), m.end())))
+    lo, hi = _project_span()
+    for m in RANGE.finditer(text):
+        a = int(m.group(1)) * 1000 + int(m.group(2))
+        b = int(m.group(3)) * 1000 + int(m.group(4))
+        if (a < lo and b < lo) or (a > hi and b > hi):
+            hits.append(("chainage range outside the project", m.group(0), _quote(text, m.start(), m.end())))
+    for m in STATE_RE.finditer(text):
+        hits.append((f"another state named ({m.group(1)})", m.group(0), _quote(text, m.start(), m.end())))
+    return hits
+
+
+def run(con, case_id: str) -> list[Observation]:
+    out = []
+    n_pages = 0
+    for p in con.execute(
+            "SELECT p.doc_id, p.page_no, p.kind, p.text, COALESCE(d.role_label, d.filename) doc FROM pages p"
+            " JOIN documents d ON d.doc_id=p.doc_id WHERE d.case_id=? ORDER BY d.filename, p.page_no", (case_id,)):
+        n_pages += 1
+        hits = scan(p["text"] or "")
+        if not hits:
+            continue
+        unit = "slide" if p["kind"] == "slide" else "p."
+        where = f"{p['doc']} {unit} {p['page_no']}" if unit == "p." else f"{p['doc']} slide {p['page_no']}"
+        others = sorted({n.upper() for n in NH_RE.findall(p["text"] or "") if n.upper() not in ("753B",)})
+        signals = sorted({h[0] for h in hits})
+        out.append(Observation(
+            check_id="TPL-01", family="template", status=FINDING,
+            title=f"Residual template text: {', '.join(signals)} — {where}",
+            summary=" ".join(f"“{h[2]}”" for h in hits[:3])
+                    + (f" Other highways named on the same {unit.rstrip('.')}: NH-{', NH-'.join(others)}." if others else ""),
+            impact=P.DOCUMENTATION, base_priority=P.MINOR, method="pattern", key=f"{p['doc_id']}:{p['page_no']}",
+            detail=dict(hits=[dict(signal=s, matched=m, quote=q) for s, m, q in hits], other_highways=others),
+            evidence=[dict(doc_id=p["doc_id"], doc=p["doc"], page_no=p["page_no"], value=h[1], note=h[0],
+                           confidence=1.0) for h in hits[:10]]))
+    if n_pages and not out:
+        out.append(Observation(check_id="TPL-01", family="template", status=PASS,
+                               title=f"No residual template text on {n_pages} pages/slides",
+                               summary="No placeholders, foreign chainage ranges or other states found.",
+                               method="pattern", key="pass"))
+    return out

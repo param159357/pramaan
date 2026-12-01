@@ -191,5 +191,5 @@ def resolve_all(records: list[SourceRecord], project: str = config.PROJECT_CODE,
                 tiers: tuple[str, ...] = config.RESOLUTION_TIERS) -> tuple[dict[str, Entity], list[Resolution]]:
     rv = Resolver(project, tiers=tiers)
     # Deterministic: process in sheet/row order so identity never depends on dict ordering.
-    res = [rv.resolve(r) for r in sorted(records, key=lambda r: (r.sheet, r.table_id, r.row_no, r.record_id))]
+    res = [rv.resolve(r) for r in sorted(records, key=lambda r: (r.sheet or "", r.table_id, r.row_no, r.record_id))]
     return rv.entities, res

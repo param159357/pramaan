@@ -1,7 +1,8 @@
 """Command line: python -m app.cli <command>
 
   init-db                         create the SQLite schema
-  ingest <file.xlsx> [--case ID]  create a case (or reuse one), profile + load + resolve
+  ingest <files…> [--case ID]     create a case (or reuse one); load xlsx/pdf/pptx, resolve, validate
+  validate <case_id> [--all]      re-run every check and print the observations
   explore <case_id> [--type T]    print the model explorer: entities by chainage
   entity <case_id> <entity_key>   every assertion of one entity with sheet and cell
 """
@@ -26,23 +27,36 @@ def cmd_init_db(args) -> int:
 def cmd_ingest(args) -> int:
     db.init_db(args.db)
     con = db.connect(args.db)
-    src = Path(args.file)
-    if not src.exists():
-        print(f"no such file: {src}", file=sys.stderr)
+    srcs = [Path(f) for f in args.files]
+    missing = [str(p) for p in srcs if not p.exists()]
+    if missing:
+        print(f"no such file: {', '.join(missing)}", file=sys.stderr)
         return 2
-    case_id = args.case or store.create_case(con, args.name or src.stem)
+    case_id = args.case or store.create_case(con, args.name or srcs[0].stem)
     if args.case and not con.execute("SELECT 1 FROM cases WHERE case_id=?", (case_id,)).fetchone():
-        store.create_case(con, args.name or src.stem, case_id=case_id)
+        store.create_case(con, args.name or srcs[0].stem, case_id=case_id)
     dest_dir = config.UPLOAD_DIR / case_id
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / src.name
-    if src.resolve() != dest.resolve():
-        shutil.copy2(src, dest)
-    doc_id = store.add_document(con, case_id, dest, src.name)
-    stats = store.ingest_workbook(con, case_id, doc_id)
-    print(f"case {case_id}  doc {doc_id}")
-    for k, v in stats.items():
-        print(f"  {k}: {v}")
+    print(f"case {case_id}")
+    for i, src in enumerate(srcs):
+        dest = dest_dir / src.name
+        if src.resolve() != dest.resolve():
+            shutil.copy2(src, dest)
+        doc_id = store.add_document(con, case_id, dest, src.name)
+        stats = store.ingest_document(con, case_id, doc_id, validate=(i == len(srcs) - 1))
+        print(f"  {src.name}  doc {doc_id}")
+        for k, v in stats.items():
+            print(f"    {k}: {v}")
+    return 0
+
+
+def cmd_validate(args) -> int:
+    from app.validate.run import run_all
+    con = db.connect(args.db)
+    print(run_all(con, args.case))
+    for o in store.list_observations(con, args.case, None if args.all else "finding"):
+        flag = o["priority"] if o["status"] == "finding" else o["status"].upper()
+        print(f"  {o['check_id']:7} {flag:11} {o['confidence_band']:6} {o['title']}")
     return 0
 
 
@@ -119,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init-db").set_defaults(fn=cmd_init_db)
     p = sub.add_parser("ingest")
-    p.add_argument("file")
+    p.add_argument("files", nargs="+")
     p.add_argument("--case")
     p.add_argument("--name")
     p.set_defaults(fn=cmd_ingest)
@@ -135,6 +149,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("case")
     p.add_argument("key")
     p.set_defaults(fn=cmd_entity)
+    p = sub.add_parser("validate")
+    p.add_argument("case")
+    p.add_argument("--all", action="store_true", help="include passing and unevaluable checks")
+    p.set_defaults(fn=cmd_validate)
     p = sub.add_parser("handcheck")
     p.add_argument("file")
     p.add_argument("--fixture", default=str(config.ROOT / "tests" / "fixtures" / "resolution_handcheck.csv"))
