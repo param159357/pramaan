@@ -1,16 +1,17 @@
 R-01  FIND  expect 126/126 agree; 0/127 boundaries shared with the work  got TCS segmentation: Cost Estimate · TCS Schedule shares 0 of 127 bounda…                      PASS
-R-02  FIND  expect "Plain and Rolling" vs 53/53 "Plain"                  got no check in code                                                                            NOT_IMPLEMENTED
-R-03  FIND  expect 26 / 26 / 30 / 15                                     got no check in code                                                                            NOT_IMPLEMENTED
-R-04  FIND  expect minor bridges 20 vs 21                                got no check in code                                                                            NOT_IMPLEMENTED
-R-05  FIND  expect 172+900 vs 172+898                                    got no check in code                                                                            NOT_IMPLEMENTED
+R-02  FIND  expect "Plain and Rolling" vs 53/53 "Plain"                  got Terrain: “Plain and Rolling” in the text documents vs 53/53 “Plain” r…                      PASS
+R-03  FIND  expect DPR Table 6-8 says 30 (4 new + 19 widening + 7 recon  got Proposed minor bridges: DPR Main Report p32 says 30; 5 other statemen…                      PASS
+R-04  FIND  expect minor bridges: Schedule A §10 says 20, its own §8 li  got Existing minor bridges: Schedule A §10 total says 20, its own §8 list…                      PASS
+R-05  FIND  expect 172+900 vs 172+898                                    got Project extent stated two ways: 116+670 to 172+900 vs 116+670 to 172+…                      PASS
 R-06  FIND  expect 3 sub-estimates differ, civil total Rs 7.28 lakh      got Cost Estimate · RECAP (EPC) and DPR Main Report · p51:T1: 4 of 20 cos…                      PASS
-R-07  FIND  expect TVC-2 stated 164+000, coordinate gives ~172+300       got no check in code                                                                            NOT_IMPLEMENTED
-R-08  FIND  expect "near Netrang" vs "Ch 121+150 near Sagbara"           got no check in code                                                                            NOT_IMPLEMENTED
-R-09  FIND  expect 136+310/136+305, 140+310/140+305, skew 20°/–          got no check in code                                                                            NOT_IMPLEMENTED
-R-10  FIND  expect 147+960 vs 147+970                                    got no check in code                                                                            NOT_IMPLEMENTED
-R-11  FIND  expect 29 of 71 disagree                                     got no check in code                                                                            NOT_IMPLEMENTED
+R-07  FIND  expect TVC-2 stated 164+000, coordinate gives ~172+300       got Survey chainage vs coordinates: TVC-2 stated 164+000, coordinates giv…                      PASS
+R-08  FIND  expect "near Netrang" vs "Ch 121+150 near Sagbara"           got Axle-load survey location: DPR Main Report says Ch. 121+150 near Sagb…                      PASS
+R-09  FIND  expect 136+310/136+305, 140+310/140+305, skew 20°/– at 128+  got LVUPs: Schedule B §2.9.3 vs DPR Table 6-11 — 2 chainages and 1 skew d…                      PASS
+R-10  FIND  expect 147+960 vs 147+970                                    got Major bridge given two chainages inside Schedule B: 147+960 (p33) vs …                      PASS
+R-11  FIND  expect 28 of 71 carry a code the issued schedule does not g  got Curve TCS in REF1 vs the issued TCS Schedule: 28 of 71 curves carry a…                      PASS
 R-12  FIND  expect 4 radius/speed groups inconsistent                    got Same radius and design speed, different superelevation: 4 radius/spee…                      PASS
 R-13  FIND  expect 54,187.45 m vs 56,230 m; 12 of 19 codes differ, 7 ex  got Mes-MCW(RE) measures 54,187.45 m of carriageway against 56,230 m in t…                      PASS
+R-14  FIND  expect TCS-13A starts at 148+250 in §2.8.4, §5.3.1 and §5.4  got Schedule B contradicts itself on where TCS-13A starts: 148+250 (§2.8.…                      PASS
 I-01  FIND  expect `MCW VOL` cut 1,252,034.5 / 961,840.6; fill 1,731,08  got Two unreconciled earthwork totals in MCW VOL: cut 12,52,034.50 / 9,61…                      PASS
 I-02  FIND  expect "(B+C+D+E)" gives 2,244.20 Cr, stated 1,252.58 Cr     got Printed formula (B+C+D+E) gives Rs 2,24…; Printed formula (B+C+D+E) gives Rs 2,24…          PASS
 I-03  FIND  expect DPR 1,252.68 Cr vs 1,252.58 Cr                        got no check in code                                                                            NOT_IMPLEMENTED
@@ -30,6 +31,7 @@ T-04  FIND  expect §6.1 R-12; R=230 at the project minimum receives 5%   got R 
 T-06  FIND  expect "Ch. 180+000 to 265+500"                              got Text references a chainage outside the project: “Ch. 180+000 to Ch. 2…                      PASS
 T-07  FIND  expect I in mm², Acs in mm³, k in MPa                        got Unit labels that do not match the quantity's dimension — Pavement Des…                      PASS
 T-09  FIND  expect 52 (#N/A ×51, #VALUE! ×1)                             got 52 live error cells in Curve Report (#N/A ×51, #VALUE! ×1) across 2 s…                      PASS
+TPL-02 FIND  expect Abs-SR(Wid) / Mes-SR(Wid) titled 'Pipli – Bhavnagar   got Workbook sheet from another project: an…; Workbook sheet from another project: an…; Workbo  PASS
 P-01  PASS  expect 2,643 stations, max 3 mm                              got Profile re-derived from 132 PVIs matches the drawn FRL at 2,643 stati…                      PASS
 P-02  PASS  expect 100/100 pass                                          got Horizontal curves: R ≥ R_min on 100 of 100 curves                                           PASS
 P-03  PASS  expect 65 crests + 65 sags, all pass                         got Vertical curves: K ≥ K_min on all 65 crests and 65 sags                                     PASS
@@ -45,4 +47,4 @@ P-12  PASS  expect 56,223 m vs 56,228 m chainage span (0.009%)           got Ali
 P-13  PASS  expect 0 gaps / 0 overlaps in three independent schedules    got Interval contiguity and Length = To − F…; Interval contiguity and Length = To − F…; Interv  PASS
 T-08  PASS  expect 8 Schedule B curve improvements: 7 inside declared 8  got Curve improvements: 7 of 8 lie inside a declared 80 km/h section; 1 o…                      PASS
 P-14  PASS  expect p36 7,840 mm, p37 4,279 mm from the VCR, only at the  got Divided-carriageway sheets: profile departs from the VCR only at the …                      PASS
-SUMMARY  FIND 15/32   PASS 15/15   total 30/47   (FAIL 0, NOT_IMPLEMENTED 17)
+SUMMARY  FIND 26/34   PASS 15/15   total 41/49   (FAIL 0, NOT_IMPLEMENTED 8)

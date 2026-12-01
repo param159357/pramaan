@@ -35,6 +35,21 @@ GUIDANCE: dict[str, tuple[str | None, str]] = {
     "I-16": (None, "Ask the consultant to correct the printed length sum and the quantities that use it."),
     "I-17": (None, "Ask the consultant to reissue the profile sheets with the true EGL readings in those bands."),
     "R-01": (None, "Ask the consultant to rebuild the cost-estimate TCS sheet on the issued TCS Schedule's segments."),
+    "R-02": (None, "Ask the consultant to classify terrain on this project's segments and replace the copied TCS sheet."),
+    "R-03": (None, "Ask the consultant to state the proposed minor-bridge count and proposal type once, and correct "
+                   "DPR Table 6-8 or the other documents."),
+    "R-04": ("Schedule A §8 and §10", "Ask the consultant to make Schedule A §10's total match its own §8 list."),
+    "R-05": (None, "Ask the consultant to state the project end chainage one way in the DPR and the schedules."),
+    "R-07": (None, "Ask the consultant to correct the survey chainages so they match the surveyed coordinates."),
+    "R-08": ("IRC:37-2018 (axle load survey and VDF), as cited in DPR §4.2",
+             "Ask the consultant where the axle-load survey was taken and to confirm the VDF represents the design "
+             "section; if not, rederive the design MSA."),
+    "R-09": (None, "Ask the consultant to align LVUP chainage and skew between Schedule B §2.9.3 and DPR Table 6-11."),
+    "R-10": (None, "Ask the consultant to give the major bridge one chainage in both Schedule B tables."),
+    "R-11": (None, "Ask the consultant to rebuild REF1's TCS table on the issued TCS Schedule and recompute paved "
+                   "width and e% for the affected curves."),
+    "R-14": (None, "Ask the consultant to fix one start chainage for TCS-13A across Schedule B before bid, with "
+                   "its pavement, slip-road and drain tables to match."),
     "R-06": (None, "Ask the consultant to reconcile the DPR cost table with the workbook RECAP and state which governs."),
     "R-12": ("IRC:SP:84-2019 §2 (horizontal alignment — superelevation)",
              "Ask the consultant to state the superelevation rule used and correct the curves that depart from it."),
@@ -55,6 +70,8 @@ GUIDANCE: dict[str, tuple[str | None, str]] = {
     "T-10": ("IRC:108-2015 (traffic forecast — growth rates)",
              "Ask the consultant to rederive the growth rate from Gujarat / Maharashtra data and rerun the forecast."),
     "TPL-01": (None, "Ask the consultant to remove the residual template text and reissue the pages."),
+    "TPL-02": (None, "Ask the consultant to remove the sheets copied from other projects, or show that no priced "
+                     "figure reads them."),
 }
 DEFAULT_ACTION = "Raise as a reconciliation request to the consultant with the cited evidence."
 

@@ -1,4 +1,8 @@
-# PRAMAAN — the answer sheet (PRAMAAN_BUILD_PLAN.md §6). 47 checks: 32 FIND, 15 PASS.
+# PRAMAAN — the answer sheet (PRAMAAN_BUILD_PLAN.md §6). 49 checks: 34 FIND, 15 PASS.
+#
+# Revised 02 Dec 2026 after verifying the R-family against the documents (docs/R_CHECKS_VERIFIED.md):
+#   R-03, R-04, R-09, R-11 expected text replaced by what the documents give (see each note).
+#   R-14 and TPL-02 added (found during the T-check verification).
 #
 # Revised 01 Dec 2026 after verification against the documents (docs/T_CHECKS_VERIFIED.md):
 #   T-05 removed: the VDF table is correct (LCV 0.017 | Bus 6.528 | 2-Axle 2.009 | 3-Axle 2.997 |
@@ -35,18 +39,37 @@ checks:
   kind: FIND
   check: "Terrain class: DPR + Schedule D vs cost estimate"
   expected: '"Plain and Rolling" vs 53/53 "Plain"'
+  note: "verified 02 Dec 2026: 53/53 rows of the workbook 'TCS Schedule' sheet say Plain (G7:G59). But the same sheet's summary says 'Plain & Rolling' for all 8 codes (G64:G71) and for the 34.723 km total (B78), and the 53 rows run 136+100–170+823 as a 4→6-lane widening (R-01's foreign segmentation). The finding says so: the column is not a terrain classification of this project."
+  probe:
+    code_check: R-02
+    status: finding
+    require: ['53 of its 53', 'Plain & Rolling ×8', '136\+100 to 170\+823']
 - id: R-03
   kind: FIND
   check: "Minor bridge count across four sources"
-  expected: "26 / 26 / 30 / 15"
+  expected: "DPR Table 6-8 says 30 (4 new + 19 widening + 7 reconstruction); DPR p26/p57, Schedule B, PATSC and the priced 'Bridge' sheet say 26"
+  note: "the plan said '26 / 26 / 30 / 15' for Schedule A / Schedule B / DPR / cost estimate. Verified 02 Dec 2026: Schedule A lists existing bridges (21 in §8, 20 in §10: that is R-04). 30 is DPR Table 6-8 against 26 elsewhere in the same DPR. 15 is the workbook 'Minor Bridge' / 'Minor Bridge (2)' sheets, whose chainages (km 17–73) are outside this project; the RECAP prices minor bridges from 'Bridge' (26 rows, Rs 51,26,99,582 = DPR sub-estimate 9B)."
+  probe:
+    code_check: R-03
+    status: finding
+    require: ['p32 says 30', '5 other statements say 26', "'Bridge' rows 4–29", 'outside this project']
 - id: R-04
   kind: FIND
   check: "Existing structures: Schedule A vs DPR"
-  expected: "minor bridges 20 vs 21"
+  expected: "minor bridges: Schedule A §10 says 20, its own §8 list has 21, DPR and PATSC say 21"
+  note: "plan said 'minor bridges 20 vs 21' (Schedule A vs DPR). Verified: the 20 is Schedule A's own §10 total; its §8 table lists 21. Major bridges, box and pipe culverts and canal syphons agree."
+  probe:
+    code_check: R-04
+    status: finding
+    require: ['§10 total says 20', '§8 list has 21', 'DPR Main Report says 21']
 - id: R-05
   kind: FIND
   check: "Project extent"
   expected: "172+900 vs 172+898"
+  probe:
+    code_check: R-05
+    status: finding
+    require: ['172\+900', '172\+898', '56\.230 km vs 56\.228 km']
 - id: R-06
   kind: FIND
   check: "Cost: DPR Table 10-1 vs workbook RECAP"
@@ -62,22 +85,46 @@ checks:
   kind: FIND
   check: "Survey chainage vs coordinate"
   expected: "TVC-2 stated 164+000, coordinate gives ~172+300"
+  note: "verified 02 Dec 2026 against the KMZ: TVC-2's coordinates lie 19 m from the alignment at design 170+066 = existing ~172+260; the same DPR page's Table 4-2 prints those coordinates as 172+270. The table is in existing chainage (5 of 6 on-alignment rows agree within 35 m). Also TVC-1: 141+750 (Table 4-1) vs 137+800 (Table 4-2) for one coordinate pair, 1.2 km off the design alignment."
+  probe:
+    code_check: R-07
+    status: finding
+    require: ['TVC-2 stated 164\+000', '~172\+260', '172\+270']
 - id: R-08
   kind: FIND
   check: "Axle load survey location"
   expected: '"near Netrang" vs "Ch 121+150 near Sagbara"'
+  probe:
+    code_check: R-08
+    status: finding
+    require: ['121\+150 near Sagbara', 'near Netrang', '172\+300', '51\.1 km', '72\.72 MSA']
 - id: R-09
   kind: FIND
   check: "LVUP chainage and skew: Schedule B vs DPR T6-11"
-  expected: "136+310/136+305, 140+310/140+305, skew 20°/–"
+  expected: "136+310/136+305, 140+310/140+305, skew 20°/– at 128+035"
+  note: "the skew difference is at LVUP 3 (128+035), not at the two LVUPs whose chainage differs. The Plan & Profile draws both at the DPR's 136+305 / 140+305."
+  probe:
+    code_check: R-09
+    status: finding
+    require: ['136\+310/136\+305', '140\+310/140\+305', 'skew 20°/– at 128\+035']
 - id: R-10
   kind: FIND
   check: "Major bridge inside one schedule"
   expected: "147+960 vs 147+970"
+  note: "Schedule B §7.1.3 footpath table (p33) vs §7.3.2 new-bridge table (p41), both 45° skew; PATSC and Plan & Profile use 147+970."
+  probe:
+    code_check: R-10
+    status: finding
+    require: ['147\+960', '147\+970']
 - id: R-11
   kind: FIND
   check: "Curve TCS assignment: REF1 vs TCS Schedule"
-  expected: "29 of 71 disagree"
+  expected: "28 of 71 carry a code the issued schedule does not give on the curve, 3 match in part (29 by midpoint); 29 of 100 #N/A, 22 of them still with an e%"
+  note: "plan said '29 of 71 disagree, and 22 more fail the lookup (#N/A)'. Verified 02 Dec 2026: 29 of 71 holds only when each curve is judged at its midpoint; over the curve's extent 28 differ outright and 3 straddle an issued boundary. The #N/A count is 29, not 22; 22 is how many of those 29 still carry an e%."
+  probe:
+    code_check: R-11
+    status: finding
+    require: ['28 of 71', '3 more match only in part', '29 by midpoint', '29 of 100 get #N/A', '22 of them still']
 - id: R-12
   kind: FIND
   check: "Superelevation for identical radius and speed"
@@ -94,6 +141,16 @@ checks:
     code_check: R-13
     status: finding
     require: ['54,187\.45', '56,230', '12 of 19', '7 exact']
+
+- id: R-14
+  kind: FIND
+  check: "One TCS segment, two start chainages inside Schedule B"
+  expected: "TCS-13A starts at 148+250 in §2.8.4, §5.3.1 and §5.4, at 148+500 in §2.10 and §6.1"
+  note: "added 02 Dec 2026 (found during T-checks). The §2.8.4 slip-road row that starts at 148+250 prints a length of 1,060 m, which is 148+500–149+560. The drawn RHS band starting near 148+300 does not settle it: TCS-7A starts at 148+290."
+  probe:
+    code_check: R-14
+    status: finding
+    require: ['TCS-13A', '148\+250', '148\+500', '§2\.8\.4', '§5\.4', '§2\.10', '1,060 m']
 
 # ---- 6.2 Internal consistency — expected to FIND -------------------------------------------
 - id: I-01
@@ -229,6 +286,17 @@ checks:
     status: finding
     select: 'Curve Report'
     require: ['\b52 live error cells', '#N/A ×51', '#VALUE! ×1']
+
+- id: TPL-02
+  kind: FIND
+  check: "Residual template text on workbook sheets"
+  expected: "Abs-SR(Wid) / Mes-SR(Wid) titled 'Pipli – Bhavnagar … six laning … Gujarat'; also Mes-Toll (Odisha ring road), MES Sesa Retaining wall (Barpeta–Amingaon), Summ-Junction (Assam cross-roads)"
+  note: "added 02 Dec 2026: TPL-01 read only page text. The Summ-Junction sheet feeds the Normative junction counts (COUNTIFS)."
+  probe:
+    code_check: TPL-02
+    status: finding
+    min_count: 4
+    require: ['Pipli – Bhavnagar', 'Odisha', 'Barpeta', 'Assam']
 
 # ---- 6.4 Must PASS --------------------------------------------------------------------------
 - id: P-01

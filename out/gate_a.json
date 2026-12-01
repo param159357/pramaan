@@ -1,10 +1,10 @@
 {
   "summary": {
     "FIND": {
-      "total": 32,
-      "passed": 15,
+      "total": 34,
+      "passed": 26,
       "failed": 0,
-      "not_implemented": 17
+      "not_implemented": 8
     },
     "PASS": {
       "total": 15,
@@ -25,29 +25,29 @@
       "id": "R-02",
       "kind": "FIND",
       "expected": "\"Plain and Rolling\" vs 53/53 \"Plain\"",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "got": "Terrain: “Plain and Rolling” in the text documents vs 53/53 “Plain” r…",
+      "result": "PASS"
     },
     {
       "id": "R-03",
       "kind": "FIND",
-      "expected": "26 / 26 / 30 / 15",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "expected": "DPR Table 6-8 says 30 (4 new + 19 widening + 7 reconstruction); DPR p26/p57, Schedule B, PATSC and the priced 'Bridge' sheet say 26",
+      "got": "Proposed minor bridges: DPR Main Report p32 says 30; 5 other statemen…",
+      "result": "PASS"
     },
     {
       "id": "R-04",
       "kind": "FIND",
-      "expected": "minor bridges 20 vs 21",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "expected": "minor bridges: Schedule A §10 says 20, its own §8 list has 21, DPR and PATSC say 21",
+      "got": "Existing minor bridges: Schedule A §10 total says 20, its own §8 list…",
+      "result": "PASS"
     },
     {
       "id": "R-05",
       "kind": "FIND",
       "expected": "172+900 vs 172+898",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "got": "Project extent stated two ways: 116+670 to 172+900 vs 116+670 to 172+…",
+      "result": "PASS"
     },
     {
       "id": "R-06",
@@ -60,36 +60,36 @@
       "id": "R-07",
       "kind": "FIND",
       "expected": "TVC-2 stated 164+000, coordinate gives ~172+300",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "got": "Survey chainage vs coordinates: TVC-2 stated 164+000, coordinates giv…",
+      "result": "PASS"
     },
     {
       "id": "R-08",
       "kind": "FIND",
       "expected": "\"near Netrang\" vs \"Ch 121+150 near Sagbara\"",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "got": "Axle-load survey location: DPR Main Report says Ch. 121+150 near Sagb…",
+      "result": "PASS"
     },
     {
       "id": "R-09",
       "kind": "FIND",
-      "expected": "136+310/136+305, 140+310/140+305, skew 20°/–",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "expected": "136+310/136+305, 140+310/140+305, skew 20°/– at 128+035",
+      "got": "LVUPs: Schedule B §2.9.3 vs DPR Table 6-11 — 2 chainages and 1 skew d…",
+      "result": "PASS"
     },
     {
       "id": "R-10",
       "kind": "FIND",
       "expected": "147+960 vs 147+970",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "got": "Major bridge given two chainages inside Schedule B: 147+960 (p33) vs …",
+      "result": "PASS"
     },
     {
       "id": "R-11",
       "kind": "FIND",
-      "expected": "29 of 71 disagree",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "expected": "28 of 71 carry a code the issued schedule does not give on the curve, 3 match in part (29 by midpoint); 29 of 100 #N/A, 22 of them still with an e%",
+      "got": "Curve TCS in REF1 vs the issued TCS Schedule: 28 of 71 curves carry a…",
+      "result": "PASS"
     },
     {
       "id": "R-12",
@@ -103,6 +103,13 @@
       "kind": "FIND",
       "expected": "54,187.45 m vs 56,230 m; 12 of 19 codes differ, 7 exact",
       "got": "Mes-MCW(RE) measures 54,187.45 m of carriageway against 56,230 m in t…",
+      "result": "PASS"
+    },
+    {
+      "id": "R-14",
+      "kind": "FIND",
+      "expected": "TCS-13A starts at 148+250 in §2.8.4, §5.3.1 and §5.4, at 148+500 in §2.10 and §6.1",
+      "got": "Schedule B contradicts itself on where TCS-13A starts: 148+250 (§2.8.…",
       "result": "PASS"
     },
     {
@@ -236,6 +243,13 @@
       "kind": "FIND",
       "expected": "52 (#N/A ×51, #VALUE! ×1)",
       "got": "52 live error cells in Curve Report (#N/A ×51, #VALUE! ×1) across 2 s…",
+      "result": "PASS"
+    },
+    {
+      "id": "TPL-02",
+      "kind": "FIND",
+      "expected": "Abs-SR(Wid) / Mes-SR(Wid) titled 'Pipli – Bhavnagar … six laning … Gujarat'; also Mes-Toll (Odisha ring road), MES Sesa Retaining wall (Barpeta–Amingaon), Summ-Junction (Assam cross-roads)",
+      "got": "Workbook sheet from another project: an…; Workbook sheet from another project: an…; Workbook sheet from another project: ti…",
       "result": "PASS"
     },
     {
