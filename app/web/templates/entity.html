@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ e.entity_key }} — PRAMAAN{% endblock %}
+{% block body %}
+<h1 class="mono">{{ e.entity_key }}</h1>
+<dl class="facts">
+  <dt>Type</dt><dd>{{ e.entity_type }} <span class="muted">({{ e.family }})</span></dd>
+  <dt>Chainage</dt><dd class="mono">{% if e.ch_from_m is not none %}{{ e.ch_from_m|ch }}{% if e.ch_to_m != e.ch_from_m %} – {{ e.ch_to_m|ch }}{% endif %} <b>{{ e.datum }}</b>{% else %}—{% endif %}
+    {% if e.in_extent == 0 %}<span class="warn">outside design extent 116+670–172+900</span>{% endif %}</dd>
+  <dt>Local id</dt><dd>{{ e.local_id or '—' }}</dd>
+  <dt>Label</dt><dd>{{ e.label or '—' }}</dd>
+</dl>
+
+<h2>Source records <small class="muted">how they resolved to this entity</small></h2>
+<table>
+  <thead><tr><th>Record</th><th>Tier</th><th class="num">Score</th><th>Reason</th></tr></thead>
+  <tbody>{% for r in res %}<tr><td class="mono">{{ r.record_id.split(':', 1)[1] }}</td><td>{{ r.tier }}</td><td class="num">{{ '%.2f' % r.score }}</td><td>{{ r.reason }}</td></tr>{% endfor %}</tbody>
+</table>
+
+<h2>Assertions <small class="muted">{{ assertions|length }}, each with its sheet and cell</small></h2>
+<table>
+  <thead><tr><th>Sheet</th><th>Cell</th><th>Attribute</th><th>Value (as printed)</th><th>Normalised</th><th>Unit</th><th>Datum</th><th>Extractor</th></tr></thead>
+  <tbody>{% for a in assertions %}
+    <tr><td>{{ a.sheet }}</td><td class="mono">{{ a.cell }}</td><td>{{ a.attribute }}</td>
+        <td>{% if a.value_raw and a.value_raw.startswith('#') %}<span class="bad">{{ a.value_raw }}</span>{% else %}{{ a.value_raw if a.value_raw is not none else '' }}{% endif %}</td>
+        <td class="mono">{{ a.value_norm if a.value_norm is not none else '' }}</td><td>{{ a.unit or '' }}</td><td>{{ a.datum or '' }}</td><td class="muted">{{ a.extractor }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% endblock %}

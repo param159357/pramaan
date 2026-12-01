@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Model explorer — {{ case.name }}{% endblock %}
+{% block body %}
+<h1>Model explorer <small class="muted">{{ "{:,}".format(total) }} entities, by chainage</small></h1>
+<form class="inline" method="get">
+  <select name="type"><option value="">All types</option>
+    {% for t in types %}<option value="{{ t }}" {% if t == type %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+  <input name="q" value="{{ q }}" placeholder="Search key or label">
+  <label><input type="checkbox" name="chainage_only" value="1" {% if chainage_only %}checked{% endif %}> chainage-indexed only</label>
+  <button>Filter</button>
+</form>
+<table>
+  <thead><tr><th class="num">From</th><th class="num">To</th><th>Datum</th><th>Type</th><th>Label</th><th class="num">Records</th><th class="num">Assertions</th><th>Entity key</th></tr></thead>
+  <tbody>{% for e in rows %}
+    <tr>
+      <td class="num mono">{{ e.ch_from_m|ch if e.ch_from_m is not none else '' }}</td>
+      <td class="num mono">{{ e.ch_to_m|ch if e.ch_to_m is not none and e.ch_to_m != e.ch_from_m else '' }}</td>
+      <td>{{ e.datum or '' }}</td>
+      <td>{{ e.entity_type }}</td>
+      <td>{{ e.label or e.local_id or '' }}{% if e.in_extent == 0 %} <span class="warn" title="Chainage lies outside the design extent 116+670–172+900; recorded as stated, not corrected.">outside extent</span>{% endif %}</td>
+      <td class="num">{% if e.n_records > 1 %}<b>{{ e.n_records }}</b>{% else %}1{% endif %}</td>
+      <td class="num">{{ e.n_assertions }}</td>
+      <td class="mono"><a href="/cases/{{ case.case_id }}/entity?key={{ e.entity_key|urlencode }}">{{ e.entity_key }}</a></td>
+    </tr>
+  {% endfor %}</tbody>
+</table>
+<p class="pager">
+  {% set base = '?type=' ~ type ~ '&q=' ~ q ~ '&chainage_only=' ~ chainage_only %}
+  {% if page > 1 %}<a href="{{ base }}&page={{ page - 1 }}">← prev</a>{% endif %}
+  page {{ page }} of {{ pages }}
+  {% if page < pages %}<a href="{{ base }}&page={{ page + 1 }}">next →</a>{% endif %}
+</p>
+{% endblock %}

@@ -1,0 +1,148 @@
+"""Command line: python -m app.cli <command>
+
+  init-db                         create the SQLite schema
+  ingest <file.xlsx> [--case ID]  create a case (or reuse one), profile + load + resolve
+  explore <case_id> [--type T]    print the model explorer: entities by chainage
+  entity <case_id> <entity_key>   every assertion of one entity with sheet and cell
+"""
+from __future__ import annotations
+
+import argparse
+import shutil
+import sys
+from pathlib import Path
+
+from app import config, db
+from app.model import store
+from app.model.normalise import format_chainage
+
+
+def cmd_init_db(args) -> int:
+    p = db.init_db(args.db)
+    print(f"initialised {p}")
+    return 0
+
+
+def cmd_ingest(args) -> int:
+    db.init_db(args.db)
+    con = db.connect(args.db)
+    src = Path(args.file)
+    if not src.exists():
+        print(f"no such file: {src}", file=sys.stderr)
+        return 2
+    case_id = args.case or store.create_case(con, args.name or src.stem)
+    if args.case and not con.execute("SELECT 1 FROM cases WHERE case_id=?", (case_id,)).fetchone():
+        store.create_case(con, args.name or src.stem, case_id=case_id)
+    dest_dir = config.UPLOAD_DIR / case_id
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / src.name
+    if src.resolve() != dest.resolve():
+        shutil.copy2(src, dest)
+    doc_id = store.add_document(con, case_id, dest, src.name)
+    stats = store.ingest_workbook(con, case_id, doc_id)
+    print(f"case {case_id}  doc {doc_id}")
+    for k, v in stats.items():
+        print(f"  {k}: {v}")
+    return 0
+
+
+def cmd_explore(args) -> int:
+    con = db.connect(args.db)
+    rows, total = store.list_entities(con, args.case, args.type, args.q, args.limit, args.offset,
+                                      include_keyed=not args.chainage_only)
+    print(f"{total} entities" + (f" of type {args.type}" if args.type else ""))
+    print(f"{'chainage':>21}  {'datum':7} {'type':18} {'n':>3}  key")
+    for e in rows:
+        ch = format_chainage(e["ch_from_m"])
+        if e["ch_to_m"] is not None and e["ch_to_m"] != e["ch_from_m"]:
+            ch += f"–{format_chainage(e['ch_to_m'])}"
+        flag = "  [outside extent]" if e["in_extent"] == 0 else ""
+        print(f"{ch:>21}  {e['datum'] or '-':7} {e['entity_type']:18} {e['n_assertions']:>3}  {e['entity_key']}{flag}")
+    return 0
+
+
+def cmd_entity(args) -> int:
+    con = db.connect(args.db)
+    e, assertions, res = store.entity_detail(con, args.case, args.key)
+    if not e:
+        print("no such entity", file=sys.stderr)
+        return 2
+    print(f"{e['entity_key']}  type={e['entity_type']}  datum={e['datum']}  "
+          f"ch={format_chainage(e['ch_from_m'])}–{format_chainage(e['ch_to_m'])}")
+    for r in res:
+        print(f"  record {r['record_id']}  {r['tier']} score={r['score']}  ({r['reason']})")
+    for a in assertions:
+        print(f"  {a['sheet']}!{a['cell']:7} {a['attribute']:32} {str(a['value_raw'])[:40]:40} "
+              f"norm={a['value_norm']} {a['unit'] or ''} datum={a['datum'] or '-'}")
+    return 0
+
+
+TIER_SETS = {"T1": ("T1",), "T1+T2": ("T1", "T2"), "T1-T3": ("T1", "T2", "T3"),
+             "T1-T4": ("T1", "T2", "T3", "T4")}
+
+
+def run_handcheck(xlsx: str, fixture: str) -> dict[str, dict]:
+    from app.ingest.load import load_records
+    from app.ingest.workbook import profile_workbook
+    from app.model.handcheck import evaluate, load_items
+    from app.model.resolve import resolve_all
+    profiles, _ = profile_workbook(xlsx, "hc")
+    records, _ = load_records("hc", "hc", profiles)
+    items = load_items(fixture)
+    out = {}
+    for name, tiers in TIER_SETS.items():
+        _, res = resolve_all(records, tiers=tiers)
+        out[name] = evaluate(items, records, res)
+    return out
+
+
+def cmd_handcheck(args) -> int:
+    results = run_handcheck(args.file, args.fixture)
+    active = "+".join(config.RESOLUTION_TIERS) if len(config.RESOLUTION_TIERS) <= 2 else None
+    print(f"{'tiers':8} {'precision':>10} {'correct/decided':>16} {'unsure':>7} {'merge precision':>16}")
+    for name, r in results.items():
+        mp = "—" if r["merge_precision"] is None else f"{r['merge_precision']:.0%} ({r['merges_checked']})"
+        mark = "  ← active" if name == active else ""
+        print(f"{name:8} {r['accuracy']:>10.0%} {r['correct']:>7}/{r['n_decided']:<8} {r['n_unsure']:>7} {mp:>16}{mark}")
+    if args.verbose:
+        name = active or "T1-T4"
+        print(f"\nitems under {name}:")
+        for o in results[name]["outcomes"]:
+            flag = {True: "ok  ", False: "MISS", None: "--  "}[o.correct]
+            print(f"  {flag} #{o.item.item:<3} {o.item.verdict:9} {o.detail:18} {' ; '.join(o.item.refs)}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="pramaan")
+    ap.add_argument("--db", default=str(config.DB_PATH))
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("init-db").set_defaults(fn=cmd_init_db)
+    p = sub.add_parser("ingest")
+    p.add_argument("file")
+    p.add_argument("--case")
+    p.add_argument("--name")
+    p.set_defaults(fn=cmd_ingest)
+    p = sub.add_parser("explore")
+    p.add_argument("case")
+    p.add_argument("--type")
+    p.add_argument("--q")
+    p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--offset", type=int, default=0)
+    p.add_argument("--chainage-only", action="store_true")
+    p.set_defaults(fn=cmd_explore)
+    p = sub.add_parser("entity")
+    p.add_argument("case")
+    p.add_argument("key")
+    p.set_defaults(fn=cmd_entity)
+    p = sub.add_parser("handcheck")
+    p.add_argument("file")
+    p.add_argument("--fixture", default=str(config.ROOT / "tests" / "fixtures" / "resolution_handcheck.csv"))
+    p.add_argument("-v", "--verbose", action="store_true")
+    p.set_defaults(fn=cmd_handcheck)
+    args = ap.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

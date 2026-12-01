@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Cases</h1>
+<form class="inline" method="post" action="/cases">
+  <input name="name" placeholder="Case name, e.g. NH-753B DPR R1" required>
+  <button>New case</button>
+</form>
+<table>
+  <thead><tr><th>Case</th><th>Project</th><th class="num">Documents</th><th class="num">Entities</th><th class="num">Assertions</th><th>Created</th></tr></thead>
+  <tbody>
+  {% for c in cases %}
+    <tr><td><a href="/cases/{{ c.case_id }}">{{ c.name }}</a></td><td>{{ c.project }}</td>
+        <td class="num">{{ c.n_docs }}</td><td class="num">{{ "{:,}".format(c.n_entities) }}</td>
+        <td class="num">{{ "{:,}".format(c.n_assertions) }}</td><td>{{ c.created_at }}</td></tr>
+  {% else %}
+    <tr><td colspan="6" class="muted">No cases yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

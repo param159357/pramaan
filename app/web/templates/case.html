@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ case.name }} — PRAMAAN{% endblock %}
+{% block body %}
+<h1>{{ case.name }} <small class="muted">{{ case.case_id }} · {{ case.project }}</small></h1>
+
+<section>
+  <h2>Upload</h2>
+  <form method="post" action="/cases/{{ case.case_id }}/upload" enctype="multipart/form-data" class="inline">
+    <input type="file" name="file" accept=".xlsx" required>
+    <button>Upload &amp; ingest</button>
+    <span class="muted">Day 1: .xlsx workbooks. Profiling, header detection, load, resolution.</span>
+  </form>
+</section>
+
+<section>
+  <h2>Documents</h2>
+  <table>
+    <thead><tr><th>File</th><th>Kind</th><th>Status</th><th>SHA-256</th></tr></thead>
+    <tbody>{% for d in docs %}
+      <tr><td>{{ d.filename }}</td><td>{{ d.kind }}</td><td>{{ d.status }}{% if d.error %} — <span class="bad">{{ d.error }}</span>{% endif %}</td><td class="mono">{{ d.sha256[:12] }}…</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">Nothing uploaded.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+
+{% if by_type %}
+<section class="grid2">
+  <div>
+    <h2>Entities by type</h2>
+    <table>
+      <thead><tr><th>Type</th><th class="num">Entities</th><th class="num">Assertions</th><th class="num">Outside extent</th></tr></thead>
+      <tbody>{% for t in by_type %}
+        <tr><td><a href="/cases/{{ case.case_id }}/explorer?type={{ t.entity_type }}">{{ t.entity_type }}</a></td>
+            <td class="num">{{ "{:,}".format(t.n) }}</td><td class="num">{{ "{:,}".format(t.na) }}</td>
+            <td class="num">{% if t.out_ext %}<span class="warn">{{ t.out_ext }}</span>{% else %}0{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+  <div>
+    <h2>Resolution tiers</h2>
+    <table><thead><tr><th>Tier</th><th class="num">Records</th></tr></thead>
+      <tbody>{% for t in tiers %}<tr><td>{{ t.tier }}</td><td class="num">{{ "{:,}".format(t.n) }}</td></tr>{% endfor %}</tbody></table>
+    <h2>Datum map</h2>
+    <table><thead><tr><th>Kind</th><th>From</th><th>To</th><th class="num">Anchor</th><th class="num">=</th><th>Source</th></tr></thead>
+      <tbody>{% for d in datum %}<tr><td>{{ d.kind }}</td><td>{{ d.from_datum }}</td><td>{{ d.to_datum }}</td>
+        <td class="num">{% if d.kind == 'anchor' %}{{ d.anchor_from|ch }}{% else %}Σ{% endif %}</td>
+        <td class="num">{% if d.kind == 'anchor' %}{{ d.anchor_to|ch }}{% else %}{{ "{:,}".format(d.anchor_to) }}{% endif %}</td>
+        <td>{{ d.source }}</td></tr>{% endfor %}</tbody></table>
+  </div>
+</section>
+{% endif %}
+
+{% if sheets %}
+<section>
+  <h2>Sheets <small class="muted">{{ sheets|length }} profiled · {{ sheets|selectattr('loaded')|list|length }} loaded as assertions</small></h2>
+  <table>
+    <thead><tr><th>#</th><th>Sheet</th><th class="num">Rows</th><th class="num">Cells</th><th class="num">Errors</th><th>Pair</th><th class="num">Tables</th><th class="num">Quarantined</th><th>Loaded</th></tr></thead>
+    <tbody>{% for s in sheets %}
+      <tr><td class="muted">{{ s.sheet_index + 1 }}</td><td>{{ s.sheet }}</td><td class="num">{{ s.max_row }}</td><td class="num">{{ "{:,}".format(s.n_cells) }}</td>
+          <td class="num">{% if s.n_error %}<span class="warn" title="{{ (s.error_cells|fromjson)[:8]|map(attribute='cell')|join(', ') }}">{{ s.n_error }}</span>{% else %}0{% endif %}</td>
+          <td>{% if s.pair_kind %}{{ s.pair_kind }} → {{ s.pair_with or '—' }}{% endif %}</td>
+          <td class="num">{{ s.n_tables }}</td><td class="num">{% if s.n_quarantined %}<span class="warn">{{ s.n_quarantined }}</span>{% else %}0{% endif %}</td>
+          <td>{% if s.loaded %}✓{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Tables needing attention</h2>
+  <table>
+    <thead><tr><th>Table</th><th>Header rows</th><th class="num">Data rows</th><th>Status</th><th>Why</th></tr></thead>
+    <tbody>{% for t in tables if t.status != 'ok' or (t.notes|fromjson) %}
+      <tr><td>{{ t.sheet }} · {{ t.table_id.split(':')[-1] }}</td><td>{{ (t.header_rows|fromjson)|join(', ') }}</td><td class="num">{{ t.n_data_rows }}</td>
+          <td>{% if t.status == 'ok' %}ok{% else %}<span class="warn">{{ t.status }}</span>{% endif %}</td>
+          <td>{{ ((t.reasons|fromjson) + (t.notes|fromjson))|join('; ') }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

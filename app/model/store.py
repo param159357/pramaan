@@ -1,0 +1,208 @@
+"""Persistence and queries for cases, documents, sheets, assertions and entities."""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import uuid
+from pathlib import Path
+
+from app import config, db
+from app.ingest.load import SourceRecord, load_records
+from app.ingest.workbook import SheetProfile, profile_workbook
+from app.model.resolve import Entity, Resolution, resolve_all
+
+
+def new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:10]}"
+
+
+def create_case(con: sqlite3.Connection, name: str, project: str = config.PROJECT_CODE,
+                case_id: str | None = None) -> str:
+    cid = case_id or new_id("case")
+    con.execute("INSERT INTO cases(case_id, name, project) VALUES (?,?,?)", (cid, name, project))
+    db.seed_datum_map(con, cid)
+    con.commit()
+    return cid
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def add_document(con: sqlite3.Connection, case_id: str, path: Path, filename: str | None = None) -> str:
+    did = new_id("doc")
+    kind = path.suffix.lower().lstrip(".")
+    con.execute("INSERT INTO documents(doc_id, case_id, filename, path, kind, sha256) VALUES (?,?,?,?,?,?)",
+                (did, case_id, filename or path.name, str(path), kind, sha256(path)))
+    con.commit()
+    return did
+
+
+def ingest_workbook(con: sqlite3.Connection, case_id: str, doc_id: str) -> dict:
+    """Profile every sheet, load the Day-1 sheets as assertions, resolve entities."""
+    doc = con.execute("SELECT * FROM documents WHERE doc_id=?", (doc_id,)).fetchone()
+    try:
+        profiles, _ = profile_workbook(doc["path"], doc_id)
+        _store_profiles(con, doc_id, profiles)
+        records, loaded = load_records(case_id, doc_id, profiles)
+        con.executemany("UPDATE sheets SET loaded=1 WHERE doc_id=? AND sheet=?", [(doc_id, s) for s in loaded])
+        _store_records(con, case_id, doc_id, records)
+        con.execute("UPDATE documents SET status='loaded', error=NULL WHERE doc_id=?", (doc_id,))
+        con.commit()
+    except Exception as exc:  # recorded, then re-raised: a failed load is never silent
+        con.rollback()
+        con.execute("UPDATE documents SET status='failed', error=? WHERE doc_id=?", (repr(exc), doc_id))
+        con.commit()
+        raise
+    stats = rebuild_entities(con, case_id, {doc_id: records})
+    stats.update(sheets=len(profiles), sheets_loaded=len(loaded), records=len(records))
+    return stats
+
+
+def _store_profiles(con: sqlite3.Connection, doc_id: str, profiles: list[SheetProfile]) -> None:
+    con.execute("DELETE FROM sheets WHERE doc_id=?", (doc_id,))
+    con.execute("DELETE FROM sheet_tables WHERE doc_id=?", (doc_id,))
+    for p in profiles:
+        nq = sum(1 for t in p.tables if t.status != "ok")
+        con.execute(
+            "INSERT INTO sheets(doc_id, sheet, sheet_index, max_row, max_col, n_cells, n_numeric, n_text,"
+            " n_error, error_cells, pair_kind, pair_with, n_tables, n_quarantined) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (doc_id, p.sheet, p.index, p.max_row, p.max_col, p.n_cells, p.n_numeric, p.n_text, p.n_error,
+             json.dumps(p.error_cells), p.pair_kind, p.pair_with, len(p.tables), nq))
+        for t in p.tables:
+            f, l = t.first_last()
+            con.execute(
+                "INSERT INTO sheet_tables(table_id, doc_id, sheet, header_rows, first_data_row, last_data_row,"
+                " n_data_rows, headers, status, reasons, notes) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (t.table_id, doc_id, p.sheet, json.dumps(t.header_rows), f, l, len(t.data_records),
+                 json.dumps({str(k): v for k, v in t.headers.items()}), t.status,
+                 json.dumps(t.reasons), json.dumps(t.notes)))
+
+
+ASSERTION_COLS = ["assertion_id", "case_id", "entity_key", "entity_type", "alignment", "section", "datum",
+                  "ch_from_m", "ch_to_m", "attribute", "value_raw", "value_norm", "unit", "doc_id", "page_no",
+                  "sheet", "cell", "table_id", "row_no", "bbox", "extractor", "confidence", "record_id"]
+
+
+def _store_records(con: sqlite3.Connection, case_id: str, doc_id: str, records: list[SourceRecord]) -> None:
+    con.execute("DELETE FROM assertions WHERE case_id=? AND doc_id=?", (case_id, doc_id))
+    rows = []
+    for rec in records:
+        for a in rec.assertions:
+            a = dict(a)
+            a["assertion_id"] = f"{rec.record_id}:{a['cell']}:{a['attribute']}"
+            a["entity_key"] = None
+            rows.append(tuple(a.get(c) for c in ASSERTION_COLS))
+    con.executemany(f"INSERT INTO assertions({','.join(ASSERTION_COLS)}) VALUES ({','.join('?' * len(ASSERTION_COLS))})",
+                    rows)
+
+
+def rebuild_entities(con: sqlite3.Connection, case_id: str,
+                     known: dict[str, list[SourceRecord]] | None = None) -> dict:
+    """(Re)run resolution over every record of every loaded document in the case.
+
+    `known` maps doc_id → records already in memory, so a fresh ingest is not re-read.
+    """
+    records = _records_with_ids(con, case_id, known or {})
+    entities, resolutions = resolve_all(records)
+    con.execute("DELETE FROM entities WHERE case_id=?", (case_id,))
+    con.execute("DELETE FROM resolutions WHERE case_id=?", (case_id,))
+    con.executemany("INSERT INTO resolutions(case_id, record_id, entity_key, tier, score, reason) VALUES (?,?,?,?,?,?)",
+                    [(case_id, r.record_id, r.entity_key, r.tier, r.score, r.reason) for r in resolutions])
+    con.executemany("UPDATE assertions SET entity_key=? WHERE case_id=? AND record_id=?",
+                    [(r.entity_key, case_id, r.record_id) for r in resolutions])
+    lo, hi = config.PROJECT_EXTENT_DESIGN
+    counts = {row["entity_key"]: row["n"] for row in con.execute(
+        "SELECT entity_key, COUNT(*) n FROM assertions WHERE case_id=? GROUP BY entity_key", (case_id,))}
+    rows = []
+    for e in entities.values():
+        in_ext = None
+        if e.ch_from is not None and e.datum == config.DATUM_DESIGN:
+            in_ext = int(lo <= e.ch_from <= hi and lo <= (e.ch_to or e.ch_from) <= hi)
+        rows.append((e.key, case_id, e.entity_type, e.family, config.DEFAULT_ALIGNMENT, e.section, e.datum,
+                     e.ch_from, e.ch_to, e.local_id, e.label, in_ext, len(e.records), counts.get(e.key, 0)))
+    con.executemany("INSERT INTO entities(entity_key, case_id, entity_type, family, alignment, section, datum,"
+                    " ch_from_m, ch_to_m, local_id, label, in_extent, n_records, n_assertions)"
+                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    con.commit()
+    tiers: dict[str, int] = {}
+    for r in resolutions:
+        tiers[r.tier] = tiers.get(r.tier, 0) + 1
+    return {"entities": len(entities), "resolutions": len(resolutions), "tiers": tiers}
+
+
+def _records_with_ids(con: sqlite3.Connection, case_id: str,
+                      known: dict[str, list[SourceRecord]]) -> list[SourceRecord]:
+    """Records rebuilt from the DB, with local ids and labels re-derived from the sheet adapters."""
+    # The adapters are the source of truth for local ids; re-running them is cheap and keeps
+    # resolution reproducible from the stored documents alone.
+    out: list[SourceRecord] = []
+    for d in con.execute("SELECT doc_id, path FROM documents WHERE case_id=? AND status='loaded' AND kind='xlsx'",
+                         (case_id,)):
+        if d["doc_id"] in known:
+            out.extend(known[d["doc_id"]])
+            continue
+        profiles, _ = profile_workbook(d["path"], d["doc_id"])
+        recs, _ = load_records(case_id, d["doc_id"], profiles)
+        out.extend(recs)
+    return out
+
+
+# ---- queries ---------------------------------------------------------------
+
+def list_cases(con):
+    return con.execute(
+        "SELECT c.*, (SELECT COUNT(*) FROM documents d WHERE d.case_id=c.case_id) n_docs,"
+        " (SELECT COUNT(*) FROM entities e WHERE e.case_id=c.case_id) n_entities,"
+        " (SELECT COUNT(*) FROM assertions a WHERE a.case_id=c.case_id) n_assertions"
+        " FROM cases c ORDER BY created_at DESC").fetchall()
+
+
+def case_summary(con, case_id: str) -> dict:
+    case = con.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
+    docs = con.execute("SELECT * FROM documents WHERE case_id=? ORDER BY uploaded_at", (case_id,)).fetchall()
+    sheets = con.execute(
+        "SELECT s.* FROM sheets s JOIN documents d ON d.doc_id=s.doc_id WHERE d.case_id=? ORDER BY s.doc_id, sheet_index",
+        (case_id,)).fetchall()
+    tables = con.execute(
+        "SELECT t.* FROM sheet_tables t JOIN documents d ON d.doc_id=t.doc_id WHERE d.case_id=? ORDER BY t.doc_id, t.sheet",
+        (case_id,)).fetchall()
+    by_type = con.execute(
+        "SELECT entity_type, COUNT(*) n, SUM(n_assertions) na, SUM(CASE WHEN in_extent=0 THEN 1 ELSE 0 END) out_ext"
+        " FROM entities WHERE case_id=? GROUP BY entity_type ORDER BY n DESC", (case_id,)).fetchall()
+    tiers = con.execute("SELECT tier, COUNT(*) n FROM resolutions WHERE case_id=? GROUP BY tier ORDER BY tier",
+                        (case_id,)).fetchall()
+    datum = con.execute("SELECT * FROM datum_map WHERE case_id=?", (case_id,)).fetchall()
+    return dict(case=case, docs=docs, sheets=sheets, tables=tables, by_type=by_type, tiers=tiers, datum=datum)
+
+
+def list_entities(con, case_id: str, entity_type: str | None = None, q: str | None = None,
+                  limit: int = 200, offset: int = 0, include_keyed: bool = True):
+    where = ["case_id=?"]
+    args: list = [case_id]
+    if entity_type:
+        where.append("entity_type=?")
+        args.append(entity_type)
+    if q:
+        where.append("(entity_key LIKE ? OR label LIKE ? OR local_id LIKE ?)")
+        args += [f"%{q}%"] * 3
+    if not include_keyed:
+        where.append("ch_from_m IS NOT NULL")
+    sql = (f"SELECT * FROM entities WHERE {' AND '.join(where)}"
+           " ORDER BY ch_from_m IS NULL, ch_from_m, ch_to_m, entity_type, entity_key LIMIT ? OFFSET ?")
+    total = con.execute(f"SELECT COUNT(*) FROM entities WHERE {' AND '.join(where)}", args).fetchone()[0]
+    return con.execute(sql, args + [limit, offset]).fetchall(), total
+
+
+def entity_detail(con, case_id: str, key: str):
+    e = con.execute("SELECT * FROM entities WHERE case_id=? AND entity_key=?", (case_id, key)).fetchone()
+    a = con.execute("SELECT * FROM assertions WHERE case_id=? AND entity_key=? ORDER BY sheet, row_no, cell",
+                    (case_id, key)).fetchall()
+    r = con.execute("SELECT * FROM resolutions WHERE case_id=? AND entity_key=? ORDER BY record_id",
+                    (case_id, key)).fetchall()
+    return e, a, r
