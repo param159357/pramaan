@@ -14,16 +14,17 @@ R-13  FIND  expect 54,187.45 m vs 56,230 m; 12 of 19 codes differ, 7 ex  got Mes
 R-14  FIND  expect TCS-13A starts at 148+250 in §2.8.4, §5.3.1 and §5.4  got Schedule B contradicts itself on where TCS-13A starts: 148+250 (§2.8.…                      PASS
 I-01  FIND  expect `MCW VOL` cut 1,252,034.5 / 961,840.6; fill 1,731,08  got Two unreconciled earthwork totals in MCW VOL: cut 12,52,034.50 / 9,61…                      PASS
 I-02  FIND  expect "(B+C+D+E)" gives 2,244.20 Cr, stated 1,252.58 Cr     got Printed formula (B+C+D+E) gives Rs 2,24…; Printed formula (B+C+D+E) gives Rs 2,24…          PASS
-I-03  FIND  expect DPR 1,252.68 Cr vs 1,252.58 Cr                        got no check in code                                                                            NOT_IMPLEMENTED
-I-04  FIND  expect box culverts 94 / 95 / 92                             got no check in code                                                                            NOT_IMPLEMENTED
-I-05  FIND  expect land 163.4213 Ha vs 137.2631 Ha; forest 80.6479 vs 6  got no check in code                                                                            NOT_IMPLEMENTED
-I-06  FIND  expect Table 6-16: 6 chainages unmatched, 8 structures abse  got no check in code                                                                            NOT_IMPLEMENTED
-I-07  FIND  expect `Fill Volume` sums to 4 bn; 158 consecutive identica  got no check in code                                                                            NOT_IMPLEMENTED
+I-04  FIND  expect box culverts 94 / 95 / 92                             got Proposed box culverts stated 3 ways in DPR Main Report: 94 (Table 6-2…                      PASS
+I-05  FIND  expect land 163.4213 Ha (Table 6-2, p27) vs 137.2631 Ha (§8  got Additional land to be acquired stated two ways in DPR Main Report: 16…                      PASS
+I-06  FIND  expect Table 6-16 (p37–38): 6 of 19 junctions do not sit at  got DPR Table 6-16: 6 of 19 junctions under grade separators do not resol…                      PASS
+I-07  FIND  expect MCW VOL header labels shifted on E–G: 'Fill Volume'   got Cost Estimate 'MCW VOL': 3 column labels do not match their content —…                      PASS
 I-08  FIND  expect Schedule D 24,760 vs 24,756; Schedule C trees 4,051   got Stated total 24,760 ≠ Σ of 14 rows 24,7…; Stated total 4,051 ≠ Σ of 69 rows 4,050…          PASS
-I-09  FIND  expect Schedule B slip road rows: span 1,310 vs 1,060; tota  got no check in code                                                                            NOT_IMPLEMENTED
-I-10  FIND  expect 3 × 35.35 = 106.05, printed 106.06                    got no check in code                                                                            NOT_IMPLEMENTED
+I-09  FIND  expect Schedule B slip road rows: span 1,310 vs 1,060; tota  got Schedule B: 7 length rows that do not add up — p7 row 6 161+145–161+4…                      PASS
+I-10  FIND  expect 3 × 35.35 = 106.05, printed 106.06                    got Span arithmetic: 3 × 35.35 = 106.05, printed 106.06 (Schedule B p41, …                      PASS
 I-11  FIND  expect (B), (C), (D) each used twice in RECAP                got Section identifiers used twice: (i), (B…; Section identifiers used twice: (i), (B…          PASS
-I-12  FIND  expect `H*K3*2` printed, `H*K3` computed                     got no check in code                                                                            NOT_IMPLEMENTED
+I-12  FIND  expect `H*K3*2` printed, `H*K3` computed — Pavement Design   got Printed formula vs value in Pavement Design Report: “H * K3 * 2” prin…                      PASS
+I-18  FIND  expect Traffic Survey Report Table 7-1 p134: LCV 6.528, Bus  got VDF for LCV and Bus swapped in Traffic Survey Report Table 7-1 p134: …                      PASS
+I-19  FIND  expect Axle-load survey: Pavement p12 says 22 April 2026, T  got Axle-load survey dated two ways: 22 April 2026 (Pavement Design Repor…                      PASS
 T-01  FIND  expect Schedule D body cites IRC:SP:73 (two-laning); its an  got Schedule D defines “the Manual” as two different IRC manuals: IRC:SP:…                      PASS
 T-02  FIND  expect 100 / 80 over 44% / 80–100 / "at least 80"            got Design speed stated four ways: Schedule B 100 km/h except declared se…                      PASS
 T-03  FIND  expect 5 stretches, 2,527 m designed at 80 km/h and not dec  got 5 stretches, 2,527 m designed at 80 km/h and not declared in Schedule…                      PASS
@@ -32,6 +33,7 @@ T-06  FIND  expect "Ch. 180+000 to 265+500"                              got Tex
 T-07  FIND  expect I in mm², Acs in mm³, k in MPa                        got Unit labels that do not match the quantity's dimension — Pavement Des…                      PASS
 T-09  FIND  expect 52 (#N/A ×51, #VALUE! ×1)                             got 52 live error cells in Curve Report (#N/A ×51, #VALUE! ×1) across 2 s…                      PASS
 TPL-02 FIND  expect Abs-SR(Wid) / Mes-SR(Wid) titled 'Pipli – Bhavnagar   got Workbook sheet from another project: an…; Workbook sheet from another project: an…; Workbo  PASS
+TPL-03 FIND  expect Assam in 3 places: DPR p18 growth rate from Assam ve  got Assam project material in 3 places: DPR Main Report growth rate, 'Sum…                      PASS
 P-01  PASS  expect 2,643 stations, max 3 mm                              got Profile re-derived from 132 PVIs matches the drawn FRL at 2,643 stati…                      PASS
 P-02  PASS  expect 100/100 pass                                          got Horizontal curves: R ≥ R_min on 100 of 100 curves                                           PASS
 P-03  PASS  expect 65 crests + 65 sags, all pass                         got Vertical curves: K ≥ K_min on all 65 crests and 65 sags                                     PASS
@@ -47,4 +49,4 @@ P-12  PASS  expect 56,223 m vs 56,228 m chainage span (0.009%)           got Ali
 P-13  PASS  expect 0 gaps / 0 overlaps in three independent schedules    got Interval contiguity and Length = To − F…; Interval contiguity and Length = To − F…; Interv  PASS
 T-08  PASS  expect 8 Schedule B curve improvements: 7 inside declared 8  got Curve improvements: 7 of 8 lie inside a declared 80 km/h section; 1 o…                      PASS
 P-14  PASS  expect p36 7,840 mm, p37 4,279 mm from the VCR, only at the  got Divided-carriageway sheets: profile departs from the VCR only at the …                      PASS
-SUMMARY  FIND 26/34   PASS 15/15   total 41/49   (FAIL 0, NOT_IMPLEMENTED 8)
+SUMMARY  FIND 36/36   PASS 15/15   total 51/51   (FAIL 0, NOT_IMPLEMENTED 0)

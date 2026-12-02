@@ -28,7 +28,21 @@ GUIDANCE: dict[str, tuple[str | None, str]] = {
     "C-01": (None, "Ask the consultant to confirm whether a row is missing or the table is only misnumbered."),
     "I-01": (None, "Ask the consultant which earthwork total the abstract uses and to reconcile or delete the other."),
     "I-02": (None, "Ask the consultant to correct the printed formula label so it names the lines actually summed."),
+    "I-04": (None, "Ask the consultant to state one proposed box-culvert count and correct the other DPR tables."),
+    "I-05": (None, "Ask the consultant which additional-land figure is right and to show its derivation; confirm the "
+                   "forest area to be diverted against the land table."),
+    "I-06": (None, "Ask the consultant to give each junction in DPR Table 6-16 the chainage of its structure."),
+    "I-07": (None, "Ask the consultant to correct the column headers so each names what the column holds."),
+    "I-09": ("Schedule B §2.8 and §8", "Ask the consultant to correct the rows so From–To, side lengths and totals "
+                                       "agree, before bid."),
+    "I-10": (None, "Ask the consultant to confirm the span and the total length of the bridge and correct the row."),
     "I-11": (None, "Ask the consultant to renumber the RECAP sections so each identifier is used once."),
+    "I-12": ("IRC:58-2015 (fatigue analysis — design axle repetitions)",
+             "Ask the consultant whether the tandem and tridem repetitions take the ×2 and to correct the formula or "
+             "the value, with the fatigue damage recomputed."),
+    "I-18": ("IRC:37-2018 (VDF from the axle load survey)",
+             "Ask the consultant to correct Traffic Survey Report Table 7-1 and confirm no MSA used it."),
+    "I-19": (None, "Ask the consultant to state the axle-load survey dates the same way in both reports."),
     "I-14": ("IRC:SP:84-2019 minimum-radius table, as cited in the Curve Report",
              "Ask the consultant to restate the minimum radius for the curve's own design speed."),
     "I-15": (None, "Ask the consultant why one TCS code is measured at different lengths across BOQ items."),
@@ -72,6 +86,8 @@ GUIDANCE: dict[str, tuple[str | None, str]] = {
     "TPL-01": (None, "Ask the consultant to remove the residual template text and reissue the pages."),
     "TPL-02": (None, "Ask the consultant to remove the sheets copied from other projects, or show that no priced "
                      "figure reads them."),
+    "TPL-03": (None, "Ask the consultant to remove the other project's material from the forecast and the workbook "
+                     "together, and to recount junctions for the normative comparison from this project's list."),
 }
 DEFAULT_ACTION = "Raise as a reconciliation request to the consultant with the cited evidence."
 

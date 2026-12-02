@@ -4,7 +4,8 @@ from __future__ import annotations
 import sqlite3
 import time
 
-from app.validate import (arithmetic, completeness, consistency, divided, drawings, formula, geometry, intervals, passing,
+from app.validate import (arithmetic, completeness, consistency, divided, drawings, formula, geometry, internal,
+                          intervals, passing,
                           quantity, errors, reconcile, schedule_d, template, traffic, units)
 
 CHECKS = [
@@ -24,6 +25,7 @@ CHECKS = [
     ("quantity", quantity.run),
     ("passing", passing.run),
     ("consistency", consistency.run),
+    ("internal", internal.run),
 ]
 
 COLS = ["obs_id", "case_id", "check_id", "family", "status", "title", "summary", "impact", "priority",

@@ -1,4 +1,10 @@
-# PRAMAAN — the answer sheet (PRAMAAN_BUILD_PLAN.md §6). 49 checks: 34 FIND, 15 PASS.
+# PRAMAAN — the answer sheet (PRAMAAN_BUILD_PLAN.md §6). 51 checks: 36 FIND, 15 PASS.
+#
+# Revised after verifying the I-family against the documents (docs/I_CHECKS_VERIFIED.md):
+#   I-03 removed: the DPR prints 1,252.58 once and 1,252.68 nowhere; the claim was wrong.
+#   I-08 unchanged: A-02 already reports it; no second check.
+#   I-05, I-06, I-07, I-09, I-12 expected text replaced by what the documents give (see each note).
+#   I-18, I-19 and TPL-03 added.
 #
 # Revised 02 Dec 2026 after verifying the R-family against the documents (docs/R_CHECKS_VERIFIED.md):
 #   R-03, R-04, R-09, R-11 expected text replaced by what the documents give (see each note).
@@ -172,27 +178,43 @@ checks:
     status: finding
     select: '\(B\+C\+D\+E\) gives'
     require: ['2,244\.20', '1,252\.58']
-- id: I-03
-  kind: FIND
-  check: "Same figure stated twice in one report"
-  expected: "DPR 1,252.68 Cr vs 1,252.58 Cr"
 - id: I-04
   kind: FIND
   check: "Counts across tables of one report"
   expected: "box culverts 94 / 95 / 92"
+  note: "verified: DPR Table 6-2 p26 says 94; Table 6-8 p32 says 95 (01 new + 57 widening + 37 reconstruction); Table 14-1 p57 says 21 existing, 92 proposed. Schedule B p44 also says 92."
+  probe:
+    code_check: I-04
+    status: finding
+    require: ['94 \(Table 6-2 p26\)', '95 \(Table 6-8 p32\)', '92 \(Table 14-1 p57\)']
 - id: I-05
   kind: FIND
   check: "Derived quantities across sections"
-  expected: "land 163.4213 Ha vs 137.2631 Ha; forest 80.6479 vs 60.0315 Ha"
+  expected: "land 163.4213 Ha (Table 6-2, p27) vs 137.2631 Ha (§8.2, p46), private 68.222 vs 70.0778 Ha; forest 80.6479 Ha (35.3848 protected p43 + 45.2631 reserved p40) vs 60.0315 Ha in the p46 land table, reported as a query"
+  note: "plan said 'land 163.4213 vs 137.2631; forest 80.6479 vs 60.0315'. The land figures are confirmed. 80.6479 is printed nowhere: it is the sum of the two diversion figures. The p46 table may count the protected forest on the existing ROW as government land, so the forest pair is a query in the summary, not the finding."
+  probe:
+    code_check: I-05
+    status: finding
+    require: ['163\.4213 Ha', '137\.2631 Ha', '68\.222', '70\.0778', '80\.6479', '60\.0315']
 - id: I-06
   kind: FIND
   check: "Cross-reference resolution"
-  expected: "Table 6-16: 6 chainages unmatched, 8 structures absent, serial 10 missing"
-  note: "no cross-reference check in the code. C-01 (serial numbering) does report 'serial 10 absent' on DPR p37:T4 — one third of this entry, not the check."
+  expected: "Table 6-16 (p37–38): 6 of 19 junctions do not sit at a grade separator of DPR Tables 6-9 to 6-11, all within 40 m of one"
+  note: "plan said '6 chainages unmatched, 8 structures absent, serial 10 missing'. 6 is confirmed. 8 does not reproduce: 2 of 21 vehicular grade separators have no junction, which is normal for an underpass (the DPR also lists 8 PUPs, which carry no junction). Serial 10 is C-01's and is not repeated."
+  probe:
+    code_check: I-06
+    status: finding
+    require: ['6 of 19 junctions', '121\+350 vs Flyover 121\+325', '162\+940 vs VUP 162\+950']
 - id: I-07
   kind: FIND
   check: "Corrupt column detection"
-  expected: "`Fill Volume` sums to 4 bn; 158 consecutive identical values"
+  expected: "MCW VOL header labels shifted on E–G: 'Fill Volume' (G) is the running total of cut volume; read by its label it sums to 4.0 bn with 158 identical values in a row. The data and the formulas that read it are consistent."
+  note: "plan said 'Fill Volume sums to 4 bn; 158 consecutive identical values'. Both figures are confirmed (3,997,864,034.20; 158 × 953,813.25), but the column is not corrupt: G4 = G3+D4 (cumulative cut) under a 'Fill Volume' header, E holds fill area, F holds fill volume. Re-derived on 5,621 of 5,621 rows."
+  probe:
+    code_check: I-07
+    status: finding
+    select: 'MCW VOL'
+    require: ['Fill Volume', 'running total of column D', '3,997,864,034', '158 identical values']
 - id: I-08
   kind: FIND
   check: "Column total vs row sum"
@@ -206,11 +228,21 @@ checks:
 - id: I-09
   kind: FIND
   check: "Row self-consistency"
-  expected: "Schedule B slip road rows: span 1,310 vs 1,060; total 450 vs 400"
+  expected: "Schedule B slip road rows: span 1,310 vs 1,060; total 450 vs 400 — and 5 more rows (p7 width 285 m, p9 380 m on a 230 m span, p47 two barrier rows, p48 guard-rail total 540 vs 740)"
+  note: "both plan rows confirmed (§2.8.4 rows 10 and 20, p8). Row 10's 1,060 m is 148+500–149+560 (R-14)."
+  probe:
+    code_check: I-09
+    status: finding
+    require: ['1,310 m from the chainages, 1,060 m printed', 'Total 450 m ≠ LHS \+ RHS = 400 m', '7 length rows']
 - id: I-10
   kind: FIND
   check: "Span arithmetic"
   expected: "3 × 35.35 = 106.05, printed 106.06"
+  note: "Schedule B §7.3.2 p41, major bridge at 147+970; span and total on one line (FN-3). The other 22 total-length rows multiply out."
+  probe:
+    code_check: I-10
+    status: finding
+    require: ['3 × 35\.35 = 106\.05, printed 106\.06']
 - id: I-11
   kind: FIND
   check: "Duplicate section identifiers"
@@ -223,7 +255,31 @@ checks:
 - id: I-12
   kind: FIND
   check: "BUC formula vs value"
-  expected: "`H*K3*2` printed, `H*K3` computed"
+  expected: "`H*K3*2` printed, `H*K3` computed — Pavement Design Report p43 and p72, tandem and tridem rows (4)"
+  note: "BUC is bottom-up cracking in the Pavement Design Report, not a workbook. On the 220 mm section (p78) the ×2 would take tandem damage from 0.175 to 0.350 (total 0.592, still < 1.0); the page also prints 0.242 + 0.175 = 0.427."
+  probe:
+    code_check: I-12
+    status: finding
+    require: ['H \* K3 \* 2', '2,126,893', '1,063,447', 'p43, p72']
+
+- id: I-18
+  kind: FIND
+  check: "One survey result tabulated twice with two columns swapped"
+  expected: "Traffic Survey Report Table 7-1 p134: LCV 6.528, Bus 0.017; Pavement Table 3-1 p15, Pavement p95 and the Traffic report's own annexure p137: LCV 0.017, Bus 6.528; the field sheets end LCV 0.017, Bus 6.53"
+  note: "added (side discovery in R_CHECKS_VERIFIED.md). Severity MINOR: the pavement design itself uses the correct VDF order."
+  probe:
+    code_check: I-18
+    status: finding
+    require: ['Table 7-1 p134', 'LCV 6\.528, Bus 0\.017', 'swapped', 'its own annexure', 'the pavement design itself uses the correct VDF order']
+- id: I-19
+  kind: FIND
+  check: "One survey, two dates"
+  expected: "Axle-load survey: Pavement p12 says 22 April 2026, Traffic p131 says 23 April 2026; both annexures head the sheets 22-04-2026 & 23-04-2026"
+  note: "added (side discovery). Severity ADVISORY: 24-hour survey; every field sheet is headed 22 & 23 April. Reported as a record inconsistency."
+  probe:
+    code_check: I-19
+    status: finding
+    require: ['22 April 2026', '23 April 2026', '22-04-2026 & 23-04-2026', 'every field sheet is headed 22 & 23 April']
 
 # ---- 6.3 Technical validation — expected to FIND -------------------------------------------
 - id: T-01
@@ -297,6 +353,16 @@ checks:
     status: finding
     min_count: 4
     require: ['Pipli – Bhavnagar', 'Odisha', 'Barpeta', 'Assam']
+
+- id: TPL-03
+  kind: FIND
+  check: "One other project's material in several documents of the package"
+  expected: "Assam in 3 places: DPR p18 growth rate from Assam vehicles; 'Summ-Junction' (Assam, NH-427); 'MES Sesa Retaining wall' (NH-427, Amingaon, Barpeta). Summ-Junction feeds Normative: 5 major / 121 minor junctions vs the DPR's 3 / 49"
+  note: "added. Package evidence only. Nothing reads the Normative sheet, and MES Light's junction count ends in #REF!, so no priced figure receives these counts."
+  probe:
+    code_check: TPL-03
+    status: finding
+    require: ['Assam', 'Summ-Junction', 'MES Sesa Retaining wall', 'NH-427', 'major junctions 5 vs DPR 3', 'minor junctions 121 vs DPR 49']
 
 # ---- 6.4 Must PASS --------------------------------------------------------------------------
 - id: P-01

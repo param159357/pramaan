@@ -1,10 +1,10 @@
 {
   "summary": {
     "FIND": {
-      "total": 34,
-      "passed": 26,
+      "total": 36,
+      "passed": 36,
       "failed": 0,
-      "not_implemented": 8
+      "not_implemented": 0
     },
     "PASS": {
       "total": 15,
@@ -127,39 +127,32 @@
       "result": "PASS"
     },
     {
-      "id": "I-03",
-      "kind": "FIND",
-      "expected": "DPR 1,252.68 Cr vs 1,252.58 Cr",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
-    },
-    {
       "id": "I-04",
       "kind": "FIND",
       "expected": "box culverts 94 / 95 / 92",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "got": "Proposed box culverts stated 3 ways in DPR Main Report: 94 (Table 6-2…",
+      "result": "PASS"
     },
     {
       "id": "I-05",
       "kind": "FIND",
-      "expected": "land 163.4213 Ha vs 137.2631 Ha; forest 80.6479 vs 60.0315 Ha",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "expected": "land 163.4213 Ha (Table 6-2, p27) vs 137.2631 Ha (§8.2, p46), private 68.222 vs 70.0778 Ha; forest 80.6479 Ha (35.3848 protected p43 + 45.2631 reserved p40) vs 60.0315 Ha in the p46 land table, reported as a query",
+      "got": "Additional land to be acquired stated two ways in DPR Main Report: 16…",
+      "result": "PASS"
     },
     {
       "id": "I-06",
       "kind": "FIND",
-      "expected": "Table 6-16: 6 chainages unmatched, 8 structures absent, serial 10 missing",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "expected": "Table 6-16 (p37–38): 6 of 19 junctions do not sit at a grade separator of DPR Tables 6-9 to 6-11, all within 40 m of one",
+      "got": "DPR Table 6-16: 6 of 19 junctions under grade separators do not resol…",
+      "result": "PASS"
     },
     {
       "id": "I-07",
       "kind": "FIND",
-      "expected": "`Fill Volume` sums to 4 bn; 158 consecutive identical values",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "expected": "MCW VOL header labels shifted on E–G: 'Fill Volume' (G) is the running total of cut volume; read by its label it sums to 4.0 bn with 158 identical values in a row. The data and the formulas that read it are consistent.",
+      "got": "Cost Estimate 'MCW VOL': 3 column labels do not match their content —…",
+      "result": "PASS"
     },
     {
       "id": "I-08",
@@ -171,16 +164,16 @@
     {
       "id": "I-09",
       "kind": "FIND",
-      "expected": "Schedule B slip road rows: span 1,310 vs 1,060; total 450 vs 400",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "expected": "Schedule B slip road rows: span 1,310 vs 1,060; total 450 vs 400 — and 5 more rows (p7 width 285 m, p9 380 m on a 230 m span, p47 two barrier rows, p48 guard-rail total 540 vs 740)",
+      "got": "Schedule B: 7 length rows that do not add up — p7 row 6 161+145–161+4…",
+      "result": "PASS"
     },
     {
       "id": "I-10",
       "kind": "FIND",
       "expected": "3 × 35.35 = 106.05, printed 106.06",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "got": "Span arithmetic: 3 × 35.35 = 106.05, printed 106.06 (Schedule B p41, …",
+      "result": "PASS"
     },
     {
       "id": "I-11",
@@ -192,9 +185,23 @@
     {
       "id": "I-12",
       "kind": "FIND",
-      "expected": "`H*K3*2` printed, `H*K3` computed",
-      "got": "no check in code",
-      "result": "NOT_IMPLEMENTED"
+      "expected": "`H*K3*2` printed, `H*K3` computed — Pavement Design Report p43 and p72, tandem and tridem rows (4)",
+      "got": "Printed formula vs value in Pavement Design Report: “H * K3 * 2” prin…",
+      "result": "PASS"
+    },
+    {
+      "id": "I-18",
+      "kind": "FIND",
+      "expected": "Traffic Survey Report Table 7-1 p134: LCV 6.528, Bus 0.017; Pavement Table 3-1 p15, Pavement p95 and the Traffic report's own annexure p137: LCV 0.017, Bus 6.528; the field sheets end LCV 0.017, Bus 6.53",
+      "got": "VDF for LCV and Bus swapped in Traffic Survey Report Table 7-1 p134: …",
+      "result": "PASS"
+    },
+    {
+      "id": "I-19",
+      "kind": "FIND",
+      "expected": "Axle-load survey: Pavement p12 says 22 April 2026, Traffic p131 says 23 April 2026; both annexures head the sheets 22-04-2026 & 23-04-2026",
+      "got": "Axle-load survey dated two ways: 22 April 2026 (Pavement Design Repor…",
+      "result": "PASS"
     },
     {
       "id": "T-01",
@@ -250,6 +257,13 @@
       "kind": "FIND",
       "expected": "Abs-SR(Wid) / Mes-SR(Wid) titled 'Pipli – Bhavnagar … six laning … Gujarat'; also Mes-Toll (Odisha ring road), MES Sesa Retaining wall (Barpeta–Amingaon), Summ-Junction (Assam cross-roads)",
       "got": "Workbook sheet from another project: an…; Workbook sheet from another project: an…; Workbook sheet from another project: ti…",
+      "result": "PASS"
+    },
+    {
+      "id": "TPL-03",
+      "kind": "FIND",
+      "expected": "Assam in 3 places: DPR p18 growth rate from Assam vehicles; 'Summ-Junction' (Assam, NH-427); 'MES Sesa Retaining wall' (NH-427, Amingaon, Barpeta). Summ-Junction feeds Normative: 5 major / 121 minor junctions vs the DPR's 3 / 49",
+      "got": "Assam project material in 3 places: DPR Main Report growth rate, 'Sum…",
       "result": "PASS"
     },
     {
