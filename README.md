@@ -167,3 +167,25 @@ Demo views: `/cases/<id>/ribbon` (three TCS segmentations, DEMO 2), `/cases/<id>
 `/cases/<id>/superelevation` (DEMO 3). In the evidence viewer: <kbd>J</kbd>/<kbd>K</kbd> next/previous finding,
 <kbd>[</kbd>/<kbd>]</kbd> step through the cited values, <kbd>A</kbd>/<kbd>R</kbd>/<kbd>C</kbd> decide, <kbd>B</kbd> back to the
 box, <kbd>F</kbd> whole page. Decisions are stored in `reviews`, apart from `observations`, so a re-run keeps them.
+
+## Mutation testing — 30 mutations, two suites
+
+```
+.venv\Scripts\python -m harness.mutate.overnight          # about 3 hours; writes docs/MUTATION.md
+.venv\Scripts\python -m harness.mutate.overnight --report-only
+```
+
+Thirty defects of ten kinds (`harness/mutate/catalogue30.py`), each aimed at a check that exists: MCW VOL
+quantity +5 %, a Schedule B chainage shifted 10 m, a Curve Report radius below R_min, superelevation 9 % on a
+drawing, a `Mes-MCW(RE)` TCS length, a span total, an RA rate, a design speed on a drawing, a Schedule D IRC
+code, and a wrong unit label corrected (T-07 in reverse).
+
+- **Suite A — end to end:** `samples/` is copied to a temporary folder, the one file is mutated in the copy,
+  and the whole pipeline runs from an empty database (`app.cli ingest` of all 15 documents, then `report`).
+  `samples/` is only read; its SHA-256 digests are compared before and after.
+- **Suite B — logic only:** the same change is written into the assertion layer of the baseline database,
+  extraction bypassed, and every check runs.
+
+The two scores are reported separately in [`docs/MUTATION.md`](docs/MUTATION.md); their gap is the extraction
+debt. PDF rewrites are verified by re-extraction before a run counts, and three null controls round-trip a
+workbook, a PDF table span and a rotated drawing span with no change.
