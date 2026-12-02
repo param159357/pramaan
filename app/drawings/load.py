@@ -16,6 +16,7 @@ from app import config
 from app.drawings import hip as hipmod
 from app.drawings import profile_band as pb
 from app.drawings.vector import Bbox, classify_page, open_doc, spans
+from app.ingest import progress
 from app.ingest.classify import classify_document
 from app.ingest.load import SourceRecord
 from app.ingest.pdf import PageInfo
@@ -122,6 +123,7 @@ def read_drawing(path: Path | str, doc_id: str, case_id: str) -> DrawingResult:
         for page in doc:
             info = classify_page(page, page.get_text())
             res.pages.append(info)
+            progress.page(len(res.pages), doc.page_count)
             if info.kind != "digital":
                 continue
             ss = list(spans(page))

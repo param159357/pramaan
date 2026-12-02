@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Export — {{ case.name }}{% endblock %}
+{% block body %}
+<div class="phead"><h1><span class="stepno">7</span> Export</h1>
+  <span class="muted small">{{ items|length }} findings · {{ decided.accept }} accepted · {{ decided.reject }} rejected · {{ decided.ask }} asked of the consultant · {{ items|length - decided.values()|sum }} not yet reviewed</span></div>
+<div class="grid2" style="max-width:1100px">
+  <div class="box pad">
+    <h2 style="margin-top:0">PDF report</h2>
+    <p class="small">Coverage first, then the self-checks, then every finding in verify-first order with its severity, code clause, suggested action, confidence and the officer's decision.</p>
+    <a class="btn" href="/cases/{{ case.case_id }}/export.pdf">Download PDF</a>
+  </div>
+  <div class="box pad">
+    <h2 style="margin-top:0">XLSX workbook</h2>
+    <p class="small">Sheets: Findings · Passing checks · Not evaluable · Looked at, not reported · Evidence (one row per cited cell or box) · Coverage.</p>
+    <a class="btn" href="/cases/{{ case.case_id }}/export.xlsx">Download XLSX</a>
+  </div>
+</div>
+<h2>What goes in the Findings sheet <small class="muted">first rows, as exported</small></h2>
+<table class="tight small">
+  <thead><tr><th class="num">#</th><th>Severity</th><th>Check</th><th>Finding</th><th>Code clause</th><th>Suggested action</th><th>Confidence</th><th>Decision</th></tr></thead>
+  <tbody>{% for i in items[:12] %}{% set o = i.o %}
+    <tr><td class="num">{{ i.position }}</td><td><span class="sev {{ i.severity }}">{{ i.severity }}</span></td><td class="mono">{{ o.check_id }}</td>
+      <td style="max-width:420px">{{ o.title }}</td><td>{{ o.code_clause or '' }}</td><td style="max-width:320px">{{ o.suggested_action or '' }}</td>
+      <td class="conf">{{ o.confidence_band }} {{ '%.2f' % o.confidence }}</td>
+      <td>{% if i.review %}<span class="dec {{ i.review.decision }}">{{ decisions[i.review.decision] }}</span>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% if items|length > 12 %}<p class="small muted">… and {{ items|length - 12 }} more.</p>{% endif %}
+{% endblock %}

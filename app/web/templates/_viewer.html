@@ -1,0 +1,50 @@
+{# Right-hand pane of the evidence viewer: one cited value, shown where it was printed. #}
+<div class="vbar">
+  {% if ev %}
+    <span class="src">{{ d.role_label or d.filename if d else (ev.doc or ev.doc_id) }}</span>
+    <span class="mono muted">{% if ev.sheet %}'{{ ev.sheet }}'!{{ ev.cell }}{% elif ev.page_no %}{{ 'slide' if d and d.kind == 'pptx' else 'p.' }} {{ ev.page_no }}{% if pages %} / {{ pages }}{% endif %}{% endif %}</span>
+    {% if ev.value is not none and ev.value != '' %}<span class="val" title="value as printed">{{ ev.value }}</span>{% endif %}
+    {% if ev.note %}<span class="muted small">{{ ev.note }}</span>{% endif %}
+    {% if kind == 'pdf' %}
+    <span class="right">
+      <span class="small muted" data-state></span>
+      <span class="mono small muted" data-zoom></span>
+      <button type="button" data-act="out" title="Zoom out (−)">−</button>
+      <button type="button" data-act="in" title="Zoom in (+)">+</button>
+      <button type="button" data-act="box" title="Back to the box (B)">Box</button>
+      <button type="button" data-act="fit" title="Whole page (F)">Page</button>
+    </span>
+    {% endif %}
+  {% else %}
+    <span class="muted">No cited cell</span>
+  {% endif %}
+</div>
+{% if kind == 'pdf' %}
+  <div class="pdfview" data-src="/docs/{{ d.doc_id }}/file.pdf" data-page="{{ ev.page_no }}" {% if ev.bbox %}data-bbox="{{ ev.bbox }}"{% endif %}
+       data-png="/docs/{{ d.doc_id }}/page/{{ ev.page_no }}.png?zoom=3" data-thumb="/docs/{{ d.doc_id }}/page/{{ ev.page_no }}.png?zoom=1">
+    <div class="loading">Opening {{ d.filename }}, page {{ ev.page_no }}…</div>
+    <div class="surface"><div class="hlbox" hidden></div></div>
+    <div class="minimap" hidden><img alt="whole page"><div class="vw"></div><div class="mk"></div></div>
+  </div>
+{% elif kind == 'xlsx' %}
+  <div class="xlwrap">
+    <div class="formula"><span class="ref">{{ grid.cell }}</span><span class="fx">{% if grid.formula %}{{ grid.formula }}{% else %}{{ grid.value }}{% endif %}</span></div>
+    <table class="xl">
+      <thead><tr><th class="rn"></th>{% for i, L in grid.cols %}<th class="{{ 'hitc' if L == grid.cell.rstrip('0123456789') }}">{{ L }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for r in grid.head %}<tr class="hdr"><th class="rn">{{ r.n }}</th>{% for c in r.cells %}<td>{{ c.v }}</td>{% endfor %}</tr>{% endfor %}
+        {% if grid.gap %}<tr class="gap"><th></th>{% for c in grid.cols %}<td></td>{% endfor %}</tr>{% endif %}
+        {% for r in grid.rows %}
+        <tr><th class="rn {{ 'hitr' if r.cells and r.cells[0].row }}">{{ r.n }}</th>{% for c in r.cells %}<td class="{{ 'n' if c.num }}{{ ' hit' if c.hit }}{{ ' colx' if c.col and not c.hit }}{{ ' rowx' if c.row and not c.hit }}" title="{{ c.v }}">{{ c.v }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="small muted">Read from {{ d.filename }}, sheet '{{ grid.sheet }}'. Values as computed and saved by Excel; the formula bar shows the cell's own formula.{% if grid.head %} Header rows of the table pinned above.{% endif %}</p>
+  </div>
+{% elif kind == 'slide' %}
+  <pre class="slide">{{ slide_html|safe }}</pre>
+{% elif kind == 'error' %}
+  <div class="ev-empty">{{ error }}</div>
+{% else %}
+  <div class="ev-empty">This is an aggregate check: it rests on every row of the tables named on the left, not on one cell.<br>The tables it read are listed under the detail.</div>
+{% endif %}

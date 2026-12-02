@@ -24,26 +24,47 @@ th { background-color: #f4f5f6; font-size: 8pt; }
 def _html(con, case_id: str) -> str:
     case = con.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
     q = verify_queue(con, case_id)
+    rv = {r["obs_id"]: r for r in con.execute("SELECT * FROM reviews WHERE case_id=?", (case_id,))}
+    dec = {"accept": "Accepted", "reject": "Rejected", "ask": "Asked consultant"}
     counts = dict(con.execute("SELECT status, COUNT(*) FROM observations WHERE case_id=? GROUP BY status",
                               (case_id,)).fetchall())
-    cov = coverage(con, case_id)["total"]
+    full = coverage(con, case_id)
+    cov = full["total"]
     h = [f"<h1>PRAMAAN — {escape(case['name'])}</h1>",
          f"<p class='muted'>Case {escape(case_id)} · {counts.get('finding', 0)} findings · {counts.get('pass', 0)} "
          f"passing checks · {counts.get('unevaluable', 0)} not evaluable · {cov['documents']} documents, "
          f"{cov['pages']} pages ({cov['scanned']} scanned), {cov['assertions']:,} assertions</p>",
          f"<p class='note'>{escape(NOTE)}</p>",
+         "<h2>Coverage: what was read and what was not</h2>",
+         f"<p>{cov['digital']} of {cov['pages'] - cov['slides']} PDF pages read from their text layer; "
+         f"{cov['scanned']} page without a text layer, not read"
+         + "".join(f" ({escape(p['filename'])} p.{p['page_no']})" for p in full["not_digital"] if p["kind"] == "scanned")
+         + f"; {cov['blank']} blank; {cov['slides']} slides; {cov['sheets_loaded']} of {cov['sheets']} sheets loaded; "
+         f"{cov['quarantined']} of {cov['tables']} tables quarantined; {cov['rounding']} rounding differences "
+         f"looked at and not reported.</p>",
          "<h2>Findings, in verify-first order</h2>",
-         "<table><tr><th>#</th><th>Check</th><th>Priority</th><th>Conf.</th><th>Finding</th></tr>"]
+         "<table><tr><th>#</th><th>Severity</th><th>Check</th><th>Finding</th><th>Code clause</th>"
+         "<th>Suggested action</th><th>Conf.</th><th>Decision</th></tr>"]
     for i in q:
         o = i["o"]
-        flag = " — verify first" if i["verify_first"] else ""
-        h.append(f"<tr><td>{i['position']}</td><td>{o['check_id']}</td><td>{o['priority']}</td>"
-                 f"<td>{o['confidence']:.2f}{flag}</td><td><b>{escape(o['title'])}</b></td></tr>")
+        flag = " verify first" if i["verify_first"] else ""
+        d = dec.get(rv[o["obs_id"]]["decision"], "") if o["obs_id"] in rv else ""
+        h.append(f"<tr><td>{i['position']}</td><td>{o['severity'] or o['priority']}</td><td>{o['check_id']}</td>"
+                 f"<td><b>{escape(o['title'])}</b></td><td>{escape(o['code_clause'] or '')}</td>"
+                 f"<td>{escape(o['suggested_action'] or '')}</td><td>{o['confidence']:.2f}{flag}</td><td>{d}</td></tr>")
     h.append("</table>")
     for i in q:
         o = i["o"]
-        h.append(f"<h3>{i['position']}. {o['check_id']} · {o['priority']} · {escape(o['title'])}</h3>")
+        h.append(f"<h3>{i['position']}. {o['check_id']} · {o['severity'] or o['priority']} · {escape(o['title'])}</h3>")
         h.append(f"<p>{escape(o['summary'])}</p>")
+        if o["code_clause"]:
+            h.append(f"<p><b>Clause:</b> {escape(o['code_clause'])}</p>")
+        if o["suggested_action"]:
+            h.append(f"<p><b>Suggested action:</b> {escape(o['suggested_action'])}</p>")
+        if o["obs_id"] in rv:
+            r = rv[o["obs_id"]]
+            h.append(f"<p><b>Officer's decision:</b> {dec.get(r['decision'], r['decision'])}"
+                     + (f" — {escape(r['note'])}" if r["note"] else "") + "</p>")
         n = narrate(o)
         if n:
             h.append(f"<p class='muted'>{escape(n)}</p>")

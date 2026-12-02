@@ -42,8 +42,20 @@ def first_look(o) -> dict | None:
     return weak[0] if weak else None
 
 
+def effort(o) -> int:
+    """How much opening it costs: 0 one located cell or box, 1 a page or several cells, 2 nothing to open."""
+    ev = json.loads(o["evidence"] or "[]")
+    if not ev:
+        return 2
+    located = [e for e in ev if e.get("cell") or e.get("bbox")]
+    return 0 if located and len(ev) <= 3 else 1
+
+
 def verify_queue(con, case_id: str) -> list[dict]:
+    """Impact first (the priority band), then uncertainty (confidence, lowest first), then effort (cheapest
+    to open first). Sorted lexicographically on separate axes, never folded into one score."""
     rows = con.execute("SELECT * FROM observations WHERE case_id=? AND status='finding'", (case_id,)).fetchall()
-    rows = sorted(rows, key=lambda o: (PRIORITY_RANK.get(o["priority"], 9), o["confidence"], o["check_id"], o["title"]))
+    rows = sorted(rows, key=lambda o: (PRIORITY_RANK.get(o["priority"], 9), o["confidence"], effort(o),
+                                       o["check_id"], o["title"]))
     return [dict(o=o, verify_first=o["confidence_band"] != HIGH, reasons=reasons(o), look=first_look(o),
                  position=i + 1) for i, o in enumerate(rows)]

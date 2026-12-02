@@ -1,0 +1,15 @@
+<table id="rows" class="tight">
+  <thead><tr><th class="num" style="width:34px">#</th><th style="width:92px">Severity</th><th>Claim</th><th style="width:220px">Document</th>
+    <th style="width:70px">Check</th><th style="width:150px">Confidence</th><th style="width:96px">Review</th></tr></thead>
+  <tbody>{% for i in rows %}{% set o = i.o %}
+    <tr class="rowlink" onclick="location.href='/cases/{{ case.case_id }}/findings/{{ o.obs_id }}'">
+      <td class="num muted">{{ i.position }}</td>
+      <td><span class="sev {{ i.severity }}">{{ i.severity }}</span></td>
+      <td style="max-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{{ o.title }}">{{ o.title }}</td>
+      <td class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px" title="{{ i.docs|join(', ') }}">{{ i.docs|join(' · ') }}</td>
+      <td class="mono">{{ o.check_id }}</td>
+      <td class="conf"><span class="band">{{ o.confidence_band }}</span>{{ '%.2f' % o.confidence }}{% if i.verify_first %} <span class="vf">VERIFY</span>{% endif %}</td>
+      <td>{% if i.review %}<span class="dec {{ i.review.decision }}">{{ decisions[i.review.decision] }}</span>{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="7" class="muted">No finding matches these filters.</td></tr>{% endfor %}</tbody>
+</table>

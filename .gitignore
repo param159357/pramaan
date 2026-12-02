@@ -8,3 +8,6 @@ __pycache__/
 .DS_Store
 node_modules/
 .claude/launch.json
+# full-run outputs carry DPR text: never commit
+out/run_*.json
+out/*.log

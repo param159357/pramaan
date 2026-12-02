@@ -112,15 +112,22 @@ def test_evidence_viewer_highlights_the_stored_bbox(env):
     # the finding page links each page-cited evidence row to the viewer
     [p06] = [o for o in obs(con, case_id, "P-06", "pass") if "shared HIP" in o["title"]]
     page = html.unescape(client.get(f"/cases/{case_id}/findings/{p06['obs_id']}").text)
-    assert f"/cases/{case_id}/evidence?doc_id={docs[PP]['doc_id']}&page={a['page_no']}&bbox=" in page
+    # the evidence viewer: every cited row opens in the right-hand pane, a PDF row as PDF.js page + stored bbox
+    assert f'/cases/{case_id}/findings/{p06["obs_id"]}/viewer/0' in page
+    assert f'data-src="/docs/{docs[PP]["doc_id"]}/file.pdf"' in page and "data-bbox=" in page
     r = client.get(f"/cases/{case_id}/evidence", params=dict(doc_id=a["doc_id"], page=a["page_no"], bbox=a["bbox"],
                                                               value=a["value_raw"]))
     assert r.status_code == 200
-    # the sheet is rotated 270°: the rotated-text bbox becomes a horizontal box on the rendered page
-    m = re.search(r'class="hl" style="left:([\d.]+)%;top:([\d.]+)%;width:([\d.]+)%;height:([\d.]+)%', r.text)
-    left, top, width, height = map(float, m.groups())
-    assert width > height and 0 < left < 100 and 0 < top < 100
-    assert "radius_m" in r.text and "rotated 270" in r.text
+    assert f'data-page="{a["page_no"]}"' in r.text and f'data-bbox="{a["bbox"]}"' in r.text
+    assert "radius_m" in r.text
+    pdf = client.get(f"/docs/{a['doc_id']}/file.pdf")
+    assert pdf.status_code == 200 and pdf.content[:5] == b"%PDF-"
+    # the sheet is rotated 270°: the rotated-text bbox becomes a horizontal box on the displayed page
+    from app.drawings.render import page_geometry
+    d = con.execute("SELECT path FROM documents WHERE doc_id=?", (a["doc_id"],)).fetchone()
+    geo = page_geometry(d["path"], a["page_no"], json.loads(a["bbox"]))
+    b = geo["box"]
+    assert geo["rotation"] == 270 and b["width"] > b["height"] and 0 < b["left"] < 1 and 0 < b["top"] < 1
     img = client.get(f"/docs/{a['doc_id']}/page/{a['page_no']}.png?zoom=1")
     assert img.status_code == 200 and img.content[:8] == b"\x89PNG\r\n\x1a\n"
     assert client.get(f"/docs/{a['doc_id']}/page/999.png").status_code == 404

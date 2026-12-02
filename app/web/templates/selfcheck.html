@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Self-check — {{ case.name }}{% endblock %}
+{% block body %}
+<div class="phead">
+  <h1><span class="stepno">4</span> I checked myself first</h1>
+  <span class="muted small">Independent re-derivations that had to agree before any finding was trusted. Each is a passing check with its own count.</span>
+  <a class="right btn" href="/cases/{{ case.case_id }}/findings">Next: findings →</a>
+</div>
+<div class="tiles">
+  <div class="tile"><div class="tile-v">{{ sv.ids|length }}</div><div class="tile-l">self-checks (P- and RL-family), all passing</div></div>
+  <div class="tile"><div class="tile-v">{{ sv.selfs|length }}</div><div class="tile-l">comparisons behind them</div></div>
+  <div class="tile"><div class="tile-v">{{ sv.n_pass }}</div><div class="tile-l">passing checks in all</div></div>
+</div>
+
+<table class="tight">
+  <thead><tr><th style="width:62px">Check</th><th style="width:290px">What was re-derived</th><th class="num" style="width:300px">Agreement</th><th>Result as recorded</th><th style="width:54px"></th></tr></thead>
+  <tbody>{% for r in sv.selfs %}{% set o = r.o %}
+    <tr class="rowlink" onclick="location.href='/cases/{{ case.case_id }}/findings/{{ o.obs_id }}'">
+      <td class="mono"><b>{{ o.check_id }}</b></td>
+      <td>{{ r.label }}{% if r.source %}<div class="small muted">{{ r.source }}</div>{% endif %}</td>
+      <td class="num" style="font-size:14px"><b>{{ r.figure }}</b></td>
+      <td class="small">{{ o.title.rsplit(' — ', 1)[0] }}</td>
+      <td><span class="pass">PASS</span></td>
+    </tr>
+  {% endfor %}</tbody>
+</table>
+
+<h2>Arithmetic and structure, re-checked <small class="muted">the same discipline on every table that was read</small></h2>
+<table class="tight small">
+  <thead><tr><th style="width:62px">Check</th><th class="num" style="width:90px">Passing</th><th>Example</th></tr></thead>
+  <tbody>{% for a in sv.arith %}
+    <tr><td class="mono"><b>{{ a.check_id }}</b></td><td class="num">{{ a.n }}</td>
+      <td><a href="/cases/{{ case.case_id }}/findings/{{ a.example.obs_id }}">{{ a.example.title }}</a></td></tr>
+  {% endfor %}</tbody>
+</table>
+{% endblock %}

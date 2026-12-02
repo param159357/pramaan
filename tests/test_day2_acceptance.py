@@ -114,7 +114,7 @@ def test_r01_on_screen(env):
     assert o["title"] in listing and "CRITICAL" in listing
     detail = page(client, f"/cases/{case_id}/findings/{o['obs_id']}")
     for text in ("0 of 127", "127 of 127", "62%", "136+100", "TCS-4 (135+320–136+300)", "DESIGN",
-                 "TCS Schedule!B7", "p. 2"):
+                 "TCS Schedule!B7", "p.2"):
         assert text in detail, text
 
 

@@ -1,20 +1,65 @@
 {% extends "base.html" %}
+{% block title %}PRAMAAN — upload a DPR{% endblock %}
 {% block body %}
-<h1>Cases</h1>
-<form class="inline" method="post" action="/cases">
-  <input name="name" placeholder="Case name, e.g. NH-753B DPR R1" required>
-  <button>New case</button>
+<div class="phead"><h1><span class="stepno">1</span> Upload the DPR</h1></div>
+<form id="up" method="post" action="/upload" enctype="multipart/form-data">
+  <label class="drop" id="drop" for="pick">
+    <div class="big">Drop the DPR folder here</div>
+    <div class="muted">or click to choose it · every {{ accepted|join(', ') }} file inside is read; anything else is listed and skipped</div>
+    <div class="filelist" id="list"></div>
+  </label>
+  <input type="file" id="pick" name="files" webkitdirectory directory multiple hidden>
+  <input type="hidden" name="folder" id="folder">
 </form>
-<table>
-  <thead><tr><th>Case</th><th>Project</th><th class="num">Documents</th><th class="num">Entities</th><th class="num">Assertions</th><th>Created</th></tr></thead>
-  <tbody>
-  {% for c in cases %}
-    <tr><td><a href="/cases/{{ c.case_id }}">{{ c.name }}</a></td><td>{{ c.project }}</td>
-        <td class="num">{{ c.n_docs }}</td><td class="num">{{ "{:,}".format(c.n_entities) }}</td>
-        <td class="num">{{ "{:,}".format(c.n_assertions) }}</td><td>{{ c.created_at }}</td></tr>
-  {% else %}
-    <tr><td colspan="6" class="muted">No cases yet.</td></tr>
-  {% endfor %}
-  </tbody>
+
+{% if cases %}
+<h2>Earlier cases</h2>
+<table class="tight">
+  <thead><tr><th>Case</th><th class="num">Documents</th><th class="num">Assertions</th><th>Created</th><th></th></tr></thead>
+  <tbody>{% for c in cases %}
+    <tr><td><a href="/cases/{{ c.case_id }}/coverage">{{ c.name }}</a> <span class="mono muted">{{ c.case_id }}</span></td>
+        <td class="num">{{ c.n_docs }}</td><td class="num">{{ "{:,}".format(c.n_assertions) }}</td><td class="mono small">{{ c.created_at }}</td>
+        <td class="small"><a href="/cases/{{ c.case_id }}/coverage">coverage</a> · <a href="/cases/{{ c.case_id }}/findings">findings</a></td></tr>
+  {% endfor %}</tbody>
 </table>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const ACCEPT = {{ accepted|list|tojson }};
+  const drop = document.getElementById('drop'), list = document.getElementById('list');
+  const ok = f => ACCEPT.some(x => f.name.toLowerCase().endsWith(x));
+  async function walk(entry, out) {          // a dropped folder, read recursively
+    if (entry.isFile) { out.push(await new Promise(r => entry.file(r))); return; }
+    const rd = entry.createReader();
+    let batch;
+    do { batch = await new Promise(r => rd.readEntries(r)); for (const e of batch) await walk(e, out); } while (batch.length);
+  }
+  function send(files, folder) {
+    const keep = files.filter(ok), skip = files.filter(f => !ok(f));
+    if (!keep.length) { list.textContent = 'Nothing readable in that folder.'; return; }
+    list.innerHTML = `Uploading ${keep.length} files from <b>${folder}</b>` + (skip.length ? ` · skipped ${skip.length}: ${skip.map(f => f.name).join(', ')}` : '');
+    const fd = new FormData();
+    keep.forEach(f => fd.append('files', f, f.name));
+    fd.append('folder', folder);
+    fetch('/upload', { method: 'POST', body: fd, redirect: 'follow' }).then(r => { location.href = r.url; })
+      .catch(e => { list.textContent = 'Upload failed: ' + e.message; });
+  }
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', async e => {
+    const items = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry()).filter(Boolean);
+    const files = [];
+    for (const it of items) await walk(it, files);
+    const folder = items.length === 1 && items[0].isDirectory ? items[0].name : (files[0]?.name || 'DPR');
+    send(files, folder);
+  });
+  document.getElementById('pick').addEventListener('change', e => {
+    const files = [...e.target.files];
+    const folder = (files[0]?.webkitRelativePath || '').split('/')[0] || 'DPR';
+    send(files, folder);
+  });
+})();
+</script>
 {% endblock %}

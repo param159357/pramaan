@@ -66,6 +66,9 @@ CREATE TABLE IF NOT EXISTS assertions (
 );
 CREATE INDEX IF NOT EXISTS ix_assert_case_entity ON assertions(case_id, entity_key);
 CREATE INDEX IF NOT EXISTS ix_assert_record ON assertions(record_id);
+-- evidence lookups by the cited cell or page box (ribbon, evidence viewer): a full scan per citation otherwise
+CREATE INDEX IF NOT EXISTS ix_assert_doc_cell ON assertions(doc_id, sheet, cell);
+CREATE INDEX IF NOT EXISTS ix_assert_doc_page ON assertions(doc_id, page_no);
 
 CREATE TABLE IF NOT EXISTS entities (
   entity_key TEXT NOT NULL, case_id TEXT NOT NULL,
@@ -125,6 +128,14 @@ CREATE TABLE IF NOT EXISTS observations (
   severity TEXT,              -- findings only: CRITICAL | MAJOR | MINOR | ADVISORY (NHAI's named field)
   code_clause TEXT,           -- the IRC / MoRTH / contract clause the check rests on, where there is one
   suggested_action TEXT,      -- what the appraising officer does next, one line
+  PRIMARY KEY (case_id, obs_id)
+);
+
+-- The appraising officer's decision on a finding. Kept apart from observations, which a re-run rewrites.
+CREATE TABLE IF NOT EXISTS reviews (
+  case_id TEXT NOT NULL, obs_id TEXT NOT NULL,
+  decision TEXT NOT NULL,     -- accept | reject | ask
+  note TEXT, decided_at TEXT,
   PRIMARY KEY (case_id, obs_id)
 );
 """

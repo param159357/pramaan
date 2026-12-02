@@ -59,8 +59,9 @@ def test_queue_page_lists_every_finding_in_priority_order(env):
 def test_coverage_page(env):
     client, case_id, _ = env
     page = html.unescape(client.get(f"/cases/{case_id}/coverage").text)
-    assert "scanned (no text layer)" in page and "No OCR anywhere in the stack" in page
-    assert "Mes-MCW(RE)" not in re.findall(r'<span class="mono">([^<]+)</span>', page)  # loaded, so not listed as unloaded
+    assert "page with no text layer" in page and "no OCR anywhere in the stack" in page
+    unloaded = page.split("Sheets profiled, not loaded")[1]
+    assert "Mes-MCW(RE)" not in unloaded  # loaded, so not listed as unloaded
     assert "Cost Estimate - Road works (R4) (15.09.2026).xlsx" in page
 
 

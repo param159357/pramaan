@@ -1,26 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Findings — {{ case.name }}{% endblock %}
 {% block body %}
-<h1>Observations</h1>
-<p class="tabs">
-  {% for s, label in [('finding', 'Findings'), ('pass', 'Passing checks'), ('unevaluable', 'Not evaluable'), ('note', 'Looked at, not reported'), ('all', 'All')] %}
-    <a href="?status={{ s }}" class="{% if s == status %}on{% endif %}">{{ label }}
-      <span class="muted">{{ counts.get(s, 0) if s != 'all' else counts.values()|sum }}</span></a>
-  {% endfor %}
-</p>
-<p class="muted small">Priority (how much it matters if true) and confidence (how sure we are) are separate axes.
-  A low-confidence observation keeps its priority and is marked <b>verify first</b>. Every finding is a reconciliation
-  request to the consultant, not a determination of error.</p>
-<table>
-  <thead><tr><th>Check</th><th>Priority</th><th>Confidence</th><th>Observation</th><th>Datum</th></tr></thead>
-  <tbody>{% for o in rows %}
-    <tr>
-      <td class="mono">{{ o.check_id }}</td>
-      <td>{% if o.status == 'finding' %}<span class="pri {{ o.priority|lower }}">{{ o.priority }}</span>{% else %}<span class="st {{ o.status }}">{{ o.status }}</span>{% endif %}</td>
-      <td>{{ o.confidence_band }} <span class="muted">{{ '%.2f' % o.confidence }}</span>{% if o.status == 'finding' and o.confidence_band != 'HIGH' %} <span class="warn">verify first</span>{% endif %}</td>
-      <td><a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a><div class="muted small">{{ o.summary[:260] }}{% if o.summary|length > 260 %}…{% endif %}</div>{% if o.status == 'finding' %}<div class="small"><b>{{ o.severity }}</b>{% if o.code_clause %} · {{ o.code_clause }}{% endif %}{% if o.suggested_action %} · <i>{{ o.suggested_action }}</i>{% endif %}</div>{% endif %}</td>
-      <td>{{ o.datum or '' }}</td>
-    </tr>
-  {% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</tbody>
-</table>
+<div class="phead">
+  <h1><span class="stepno">5</span> Findings <small class="muted">{{ items|length }} · in the order to verify them</small></h1>
+  <span class="small muted">{% for s in severities %}<span class="sev {{ s }}" style="min-width:0">{{ counts[s] }} {{ s }}</span> {% endfor %}</span>
+  <span class="right small muted">{{ reviewed }} of {{ items|length }} reviewed · <a class="btn" href="/cases/{{ case.case_id }}/review">Start review →</a></span>
+</div>
+<form class="filters" hx-get="/cases/{{ case.case_id }}/findings" hx-target="#rows" hx-select="#rows" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change">
+  <label>Severity
+    <input type="hidden" name="sev" value="">{# sent even when every box is unchecked, so "none" filters to none rather than all #}
+    <span class="chipset">{% for s in severities %}
+      <input type="checkbox" id="sv-{{ s }}" name="sev" value="{{ s }}" {{ 'checked' if not sev or s in sev }}><label for="sv-{{ s }}" class="sev {{ s }}" style="min-width:0">{{ s }}</label>
+    {% endfor %}</span>
+  </label>
+  <label>Document <select name="doc"><option value="">all</option>{% for d in all_docs %}<option {{ 'selected' if d == doc }}>{{ d }}</option>{% endfor %}</select></label>
+  <label>Check family <select name="fam"><option value="">all</option>{% for f in all_fams %}<option value="{{ f }}" {{ 'selected' if f == fam }}>{{ families.get(f, f) }}</option>{% endfor %}</select></label>
+  <span class="muted">Order: severity band → least certain first → least effort to open first. The two axes are sorted, never multiplied.</span>
+</form>
+{% include "_findings_rows.html" %}
 {% endblock %}

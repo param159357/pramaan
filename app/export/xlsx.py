@@ -43,14 +43,19 @@ def build(con, case_id: str) -> bytes:
     cover.append([NOTE])
     cover.column_dimensions["A"].width = 120
     q = verify_queue(con, case_id)
-    _sheet(wb, "Findings", ["#", "Check", "Priority", "Confidence", "Band", "Verify first", "Datum", "Title",
-                            "Summary", "Why confidence is below 1", "Impact", "Severity", "Code clause",
-                            "Suggested action"],
-           [[i["position"], i["o"]["check_id"], i["o"]["priority"], i["o"]["confidence"], i["o"]["confidence_band"],
-             "yes" if i["verify_first"] else "", i["o"]["datum"] or "", i["o"]["title"], i["o"]["summary"],
-             "; ".join(i["reasons"]), i["o"]["impact"], i["o"]["severity"] or "", i["o"]["code_clause"] or "",
-             i["o"]["suggested_action"] or ""] for i in q],
-           [5, 8, 10, 10, 8, 8, 9, 60, 90, 40, 16, 10, 36, 60])
+    rv = {r["obs_id"]: r for r in con.execute("SELECT * FROM reviews WHERE case_id=?", (case_id,))}
+    dec = {"accept": "Accepted", "reject": "Rejected", "ask": "Asked consultant"}
+    _sheet(wb, "Findings", ["#", "Severity", "Check", "Finding", "Code clause", "Suggested action", "Confidence",
+                            "Band", "Verify first", "Decision", "Officer's note", "Datum", "Summary",
+                            "Why confidence is below 1", "Impact", "Priority"],
+           [[i["position"], i["o"]["severity"] or "", i["o"]["check_id"], i["o"]["title"], i["o"]["code_clause"] or "",
+             i["o"]["suggested_action"] or "", i["o"]["confidence"], i["o"]["confidence_band"],
+             "yes" if i["verify_first"] else "",
+             dec.get(rv[i["o"]["obs_id"]]["decision"], "") if i["o"]["obs_id"] in rv else "",
+             (rv[i["o"]["obs_id"]]["note"] or "") if i["o"]["obs_id"] in rv else "",
+             i["o"]["datum"] or "", i["o"]["summary"], "; ".join(i["reasons"]), i["o"]["impact"], i["o"]["priority"]]
+            for i in q],
+           [5, 11, 8, 60, 34, 56, 10, 8, 8, 16, 30, 9, 90, 40, 16, 10])
     for status, title in (("pass", "Passing checks"), ("unevaluable", "Not evaluable"), ("note", "Looked at, not reported")):
         rows = con.execute("SELECT * FROM observations WHERE case_id=? AND status=? ORDER BY check_id, title",
                            (case_id, status)).fetchall()

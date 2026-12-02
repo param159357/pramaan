@@ -2,36 +2,66 @@
 {% block title %}Ribbon — {{ case.name }}{% endblock %}
 {% block body %}
 <div class="viz-root">
-<h1>Alignment ribbon <small class="muted">everything chainage-indexed in this case, on DESIGN chainage 116+670 → 172+900 · km along the top</small></h1>
-<p class="small muted">Hover any mark for what it is; click a finding to open it. Findings are placed at the chainages their cited
-  evidence carries, one row per priority band. Each lane is named on the left, so nothing is identified by colour alone.</p>
-<div class="chart-wrap">
-  <div class="legend"><span class="key" style="--k:#a32020"></span>critical <span class="key" style="--k:#b76e00"></span>major
-    <span class="key" style="--k:#5b6b7a"></span>minor finding</div>
-  {{ svg|safe }}
-  <div id="tip" class="tip" hidden></div>
+<div class="phead">
+  <h1>Alignment ribbon <small class="muted">TCS segments in three documents · DESIGN chainage {{ tcs.lo|ch }} → {{ tcs.hi|ch }}</small></h1>
+  {% if r01 %}<span class="right"><span class="sev {{ r01.severity or 'MAJOR' }}">{{ r01.severity }}</span> <a class="mono" href="/cases/{{ case.case_id }}/findings/{{ r01.obs_id }}">R-01</a></span>{% endif %}
 </div>
 
-<h2>Table view</h2>
-<table>
-  <thead><tr><th>Lane</th><th>Kind</th><th class="num">Marks</th><th>From</th><th>To</th></tr></thead>
-  <tbody>{% for l in lanes %}
-    <tr><td>{{ l.label }}</td><td>{{ l.kind }}</td><td class="num">{{ l['items']|length }}</td>
-      {% if l.kind == 'interval' %}<td>{{ l['items'][0].f|ch }}</td><td>{{ l['items'][-1].t|ch }}</td>
-      {% elif l.kind == 'point' %}<td>{{ (l['items']|map(attribute='ch')|min)|ch }}</td><td>{{ (l['items']|map(attribute='ch')|max)|ch }}</td>
-      {% elif l.kind == 'line' %}<td>{{ l['items'][0][0]|ch }}</td><td>{{ l['items'][-1][0]|ch }}</td>
-      {% else %}<td colspan="2" class="small">{% for f in l['items'] %}<a href="/cases/{{ case.case_id }}/findings/{{ f.obs_id }}">{{ f.check_id }}</a> ({{ f.chainages|length }}){% if not loop.last %}, {% endif %}{% endfor %}</td>{% endif %}</tr>
-  {% else %}<tr><td colspan="5" class="muted">Nothing chainage-indexed in this case yet.</td></tr>{% endfor %}</tbody>
-</table>
+{% set ce = tcs.stats|selectattr('name', 'equalto', 'Cost estimate')|first %}
+<div class="tiles">
+  {% for s in tcs.stats %}
+  <div class="tile {{ 'alert' if s.shared == 0 }}"><div class="tile-v">{{ s.shared }}<small> / {{ s.boundaries }}</small></div>
+    <div class="tile-l">{{ s.name }}: boundaries printed in another document too</div></div>
+  {% endfor %}
+  {% for p in r01d.pairs or [] if 'Cost Estimate' in p.a %}{% if loop.first %}
+  <div class="tile alert"><div class="tile-v">{{ p.shared_boundaries }}</div><div class="tile-l">Schedule B boundaries the cost estimate shares</div></div>
+  <div class="tile"><div class="tile-v">{{ ce.first|ch if ce }}<small> → {{ ce.last|ch if ce }}</small></div><div class="tile-l">cost estimate extent · {{ '%.0f%%' % (100 * ce.coverage) if ce }} of the project</div></div>
+  {% endif %}{% endfor %}
 </div>
+
+<div class="zoombar">
+  <span class="muted">Window</span>
+  {% for name, a, b in [('whole project', none, none), ('136+000 – 141+000', 136000, 141000), ('150+000 – 154+000', 150000, 154000), ('165+000 – 171+000', 165000, 171000)] %}
+    <a href="?{% if a %}lo={{ a }}&hi={{ b }}{% endif %}" class="{{ 'on' if (a == tcs.lo) or (not a and tcs.hi - tcs.lo > 50000) }}">{{ name }}</a>
+  {% endfor %}
+  <span class="muted" style="margin-left:12px">Tick = a segment boundary. <b style="color:var(--fg)">Dark</b>: printed at the same metre in another document. <b style="color:var(--hl)">Red</b>: printed nowhere else. Hatched: no segment at all. Click a segment to open the cell it was read from.</span>
+</div>
+<div class="chart-wrap" style="padding:8px 10px">
+  {{ tcs.svg|safe }}
+  <div id="tip" class="tip" hidden></div>
+</div>
+{% if r01 %}<p class="small" style="margin:6px 0">{{ r01.summary }}</p>{% endif %}
+
+<details style="margin-top:14px">
+  <summary><b>Everything else on chainage</b> <span class="muted small">structures, curves, PVIs, the drawn FRL and every finding placed at its cited chainage</span></summary>
+  <div class="chart-wrap" style="margin-top:6px">
+    <div class="legend"><span class="key" style="--k:var(--sev-1)"></span>critical <span class="key" style="--k:var(--sev-2)"></span>major
+      <span class="key" style="--k:var(--sev-3)"></span>minor finding</div>
+    {{ svg|safe }}
+  </div>
+  <table class="tight small" style="margin-top:6px">
+    <thead><tr><th>Lane</th><th>Kind</th><th class="num">Marks</th><th>From</th><th>To</th></tr></thead>
+    <tbody>{% for l in lanes %}
+      <tr><td>{{ l.label }}</td><td>{{ l.kind }}</td><td class="num">{{ l['items']|length }}</td>
+        {% if l.kind == 'interval' %}<td class="mono">{{ l['items'][0].f|ch }}</td><td class="mono">{{ l['items'][-1].t|ch }}</td>
+        {% elif l.kind == 'point' %}<td class="mono">{{ (l['items']|map(attribute='ch')|min)|ch }}</td><td class="mono">{{ (l['items']|map(attribute='ch')|max)|ch }}</td>
+        {% elif l.kind == 'line' %}<td class="mono">{{ l['items'][0][0]|ch }}</td><td class="mono">{{ l['items'][-1][0]|ch }}</td>
+        {% else %}<td colspan="2">{% for f in l['items'] %}<a href="/cases/{{ case.case_id }}/findings/{{ f.obs_id }}">{{ f.check_id }}</a> ({{ f.chainages|length }}){% if not loop.last %}, {% endif %}{% endfor %}</td>{% endif %}</tr>
+    {% endfor %}</tbody>
+  </table>
+</details>
+</div>
+{% endblock %}
+{% block scripts %}
 <script>
 (() => {
   const tip = document.getElementById('tip'), wrap = tip.parentElement;
-  document.querySelectorAll('svg.ribbon [data-tip]').forEach(el => {
+  document.querySelectorAll('svg [data-tip]').forEach(el => {
     el.addEventListener('mousemove', ev => {
+      const w = el.closest('.chart-wrap'); if (w !== wrap) return;
       tip.textContent = el.dataset.tip; tip.hidden = false;
       const r = wrap.getBoundingClientRect();
-      let left = ev.clientX - r.left + 14; if (left > r.width - 260) left -= 280;
+      let left = ev.clientX - r.left + 14; if (left > r.width - 300) left -= 320;
       tip.style.left = left + 'px'; tip.style.top = (ev.clientY - r.top + 12) + 'px';
     });
     el.addEventListener('mouseleave', () => { tip.hidden = true; });

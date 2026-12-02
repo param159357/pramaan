@@ -2,56 +2,90 @@
 {% block title %}Coverage — {{ case.name }}{% endblock %}
 {% block body %}
 {% set t = cov.total %}
-<h1>Coverage <small class="muted">what was read, what was set aside, what could not be evaluated</small></h1>
-<div class="tiles">
-  <div class="tile"><div class="tile-v">{{ t.documents }}</div><div class="tile-l">documents</div></div>
-  <div class="tile"><div class="tile-v">{{ '{:,}'.format(t.pages) }}</div><div class="tile-l">PDF pages / slides</div></div>
-  <div class="tile"><div class="tile-v">{{ t.scanned }}</div><div class="tile-l">scanned (no text layer)</div></div>
-  <div class="tile"><div class="tile-v">{{ t.sheets_loaded }} / {{ t.sheets }}</div><div class="tile-l">sheets loaded / profiled</div></div>
-  <div class="tile"><div class="tile-v">{{ '{:,}'.format(t.assertions) }}</div><div class="tile-l">assertions with provenance</div></div>
-  <div class="tile"><div class="tile-v">{{ t.checks }}</div><div class="tile-l">checks run</div></div>
+{% set pdfpages = t.pages - t.slides %}
+<div class="phead">
+  <h1><span class="stepno">3</span> What I read, and what I did not</h1>
+  <span class="muted small">Shown before any finding. Nothing below is estimated: every count is a row in the case database.</span>
+  <a class="right btn" href="/cases/{{ case.case_id }}/self-check">Next: self-check →</a>
 </div>
-<p class="small muted">No OCR anywhere in the stack. A page without a text layer is listed below, not guessed at.</p>
 
-<h2>Documents</h2>
-<table>
-  <thead><tr><th>Document</th><th>Role</th><th class="num">Pages</th><th class="num">Digital</th><th class="num">Scanned</th><th class="num">Blank</th>
-    <th class="num">Sheets</th><th class="num">Loaded</th><th class="num">Tables</th><th class="num">Quarantined</th><th class="num">Records</th><th class="num">Assertions</th></tr></thead>
-  <tbody>{% for r in cov.rows %}
-    <tr><td>{{ r.doc.filename }}</td><td>{{ r.doc.role_label or '' }}</td><td class="num">{{ r.pages or '' }}</td><td class="num">{{ r.digital or '' }}</td>
-      <td class="num">{% if r.scanned %}<span class="warn">{{ r.scanned }}</span>{% endif %}</td><td class="num">{{ r.blank or '' }}</td>
-      <td class="num">{{ r.sheets or '' }}</td><td class="num">{{ r.sheets_loaded or '' }}</td><td class="num">{{ r.tables or '' }}</td>
-      <td class="num">{% if r.quarantined %}<span class="warn">{{ r.quarantined }}</span>{% endif %}</td>
-      <td class="num">{{ '{:,}'.format(r.records) }}</td><td class="num">{{ '{:,}'.format(r.assertions) }}</td></tr>
-  {% else %}<tr><td colspan="12" class="muted">Nothing uploaded.</td></tr>{% endfor %}</tbody>
-</table>
+<div class="tiles">
+  <div class="tile"><div class="tile-v">{{ t.digital }}<small> / {{ pdfpages }}</small></div><div class="tile-l">PDF pages read from their text layer</div></div>
+  <div class="tile alert"><div class="tile-v">{{ t.scanned }}</div><div class="tile-l">page with no text layer — not read</div></div>
+  <div class="tile"><div class="tile-v">{{ t.blank }}</div><div class="tile-l">blank pages</div></div>
+  <div class="tile"><div class="tile-v">{{ t.slides }}</div><div class="tile-l">slides read</div></div>
+  <div class="tile"><div class="tile-v">{{ t.sheets_loaded }}<small> / {{ t.sheets }}</small></div><div class="tile-l">sheets turned into assertions / profiled</div></div>
+  <div class="tile"><div class="tile-v">{{ t.tables - t.quarantined }}<small> / {{ t.tables }}</small></div><div class="tile-l">tables read · {{ t.quarantined }} quarantined</div></div>
+  <div class="tile"><div class="tile-v">{{ '{:,}'.format(t.assertions) }}</div><div class="tile-l">assertions, each with file · page/cell</div></div>
+</div>
 
-<h2>Pages without usable text <small class="muted">{{ cov.not_digital|length }}</small></h2>
-<table>
-  <thead><tr><th>Document</th><th class="num">Page</th><th>Class</th><th class="num">Characters</th><th class="num">Image share</th></tr></thead>
-  <tbody>{% for p in cov.not_digital %}
-    <tr><td>{{ p.filename }}</td><td class="num"><a href="/cases/{{ case.case_id }}/evidence?doc_id={{ p.doc_id }}&page={{ p.page_no }}">{{ p.page_no }}</a></td>
-      <td>{{ p.kind }}</td><td class="num">{{ p.n_chars }}</td><td class="num">{{ '%.0f%%' % (100 * (p.image_frac or 0)) }}</td></tr>
-  {% else %}<tr><td colspan="5" class="muted">Every page has a text layer.</td></tr>{% endfor %}</tbody>
-</table>
+<div class="grid-cov">
+  <div>
+    <h2>Documents <small class="muted">{{ t.documents }} files</small></h2>
+    <table class="tight">
+      <thead><tr><th>Document</th><th class="num">Pages</th><th class="num">No text</th><th class="num">Blank</th>
+        <th class="num">Sheets</th><th class="num">Tables</th><th class="num">Quar.</th><th class="num">Assertions</th></tr></thead>
+      <tbody>{% for r in cov.rows %}
+        <tr><td title="{{ r.doc.filename }}">{{ r.doc.role_label or r.doc.filename }}</td>
+          <td class="num">{{ r.pages or '' }}</td>
+          <td class="num">{% if r.scanned %}<b class="bad">{{ r.scanned }}</b>{% endif %}</td>
+          <td class="num muted">{{ r.blank or '' }}</td>
+          <td class="num">{% if r.sheets %}{{ r.sheets_loaded }}/{{ r.sheets }}{% endif %}</td>
+          <td class="num">{{ r.tables or '' }}</td>
+          <td class="num">{% if r.quarantined %}<span class="warn">{{ r.quarantined }}</span>{% endif %}</td>
+          <td class="num">{{ '{:,}'.format(r.assertions) }}</td></tr>
+      {% endfor %}</tbody>
+      <tfoot><tr><td>Total</td><td class="num">{{ t.pages }}</td><td class="num">{{ t.scanned }}</td><td class="num">{{ t.blank }}</td>
+        <td class="num">{{ t.sheets_loaded }}/{{ t.sheets }}</td><td class="num">{{ t.tables }}</td><td class="num">{{ t.quarantined }}</td>
+        <td class="num">{{ '{:,}'.format(t.assertions) }}</td></tr></tfoot>
+    </table>
 
-<h2>Checks</h2>
-<table>
-  <thead><tr><th>Check</th><th class="num">Findings</th><th class="num">Passing</th><th class="num">Not evaluable</th><th class="num">Notes</th></tr></thead>
-  <tbody>{% for cid, n in cov.checks.items() %}
-    <tr><td class="mono">{{ cid }}</td><td class="num">{{ n.finding or '' }}</td><td class="num">{{ n['pass'] or '' }}</td><td class="num">{{ n.unevaluable or '' }}</td><td class="num">{{ n.note or '' }}</td></tr>{% endfor %}</tbody>
-</table>
+    <h2>Quarantined tables <small class="muted">{{ cov.quarantined|length }} — structure found but not trusted, so no check reads them</small></h2>
+    <table class="tight small">
+      <thead><tr><th>Document</th><th>Sheet / page</th><th class="num">Rows</th><th>Why it was set aside</th></tr></thead>
+      <tbody>{% for q in cov.quarantined %}
+        <tr><td>{{ q.role_label or q.filename }}</td>
+          <td class="mono">{% if q.sheet %}<a href="/cases/{{ case.case_id }}/evidence?doc_id={{ q.doc_id }}&sheet={{ q.sheet|urlencode }}&cell=A1">{{ q.sheet }}</a>{% else %}{{ q.pages }}{% endif %}</td>
+          <td class="num">{{ q.n_data_rows }}</td><td>{{ q.reasons }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
 
-<h2>Looked at, not reported <small class="muted">differences inside a stated tolerance, recorded so it is visible they were seen</small></h2>
-<table><tbody>{% for o in cov.notes %}
-  <tr><td class="mono">{{ o.check_id }}</td><td><a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a><div class="small muted">{{ o.summary }}</div></td></tr>
-{% else %}<tr><td class="muted">None.</td></tr>{% endfor %}</tbody></table>
+  <div>
+    <h2>Not read <small class="muted">no OCR anywhere in the stack — a page without text is named, not guessed at</small></h2>
+    {% for p in cov.not_digital if p.kind == 'scanned' %}
+    <div class="box pad" style="display:flex;gap:12px;align-items:flex-start">
+      <a href="/cases/{{ case.case_id }}/evidence?doc_id={{ p.doc_id }}&page={{ p.page_no }}"><img class="thumb" src="/docs/{{ p.doc_id }}/page/{{ p.page_no }}.png?zoom=1" alt="page {{ p.page_no }}" width="110"></a>
+      <div>
+        <div><b>{{ p.filename }}</b></div>
+        <div class="mono">page {{ p.page_no }}</div>
+        <div class="small">{{ p.n_chars }} characters of text · {{ '%.0f%%' % (100 * (p.image_frac or 0)) }} of the page is image</div>
+        <div class="small muted" style="margin-top:4px">Nothing on this page entered the model. If it carries figures that matter, they are not checked.</div>
+        <a class="small" href="/cases/{{ case.case_id }}/evidence?doc_id={{ p.doc_id }}&page={{ p.page_no }}">Open the page →</a>
+      </div>
+    </div>
+    {% else %}<p class="muted">Every page has a text layer.</p>{% endfor %}
+    {% set blanks = cov.not_digital|selectattr('kind', 'equalto', 'blank')|list %}
+    {% if blanks %}<p class="small muted">Blank: {% for p in blanks %}{{ p.filename.replace('.pdf', '') }} p.{{ p.page_no }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
 
-<h2>Not evaluable <small class="muted">extraction debt, recorded instead of guessed</small></h2>
-<table><tbody>{% for o in cov.unevaluable %}
-  <tr><td class="mono">{{ o.check_id }}</td><td><a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a><div class="small muted">{{ o.summary }}</div></td></tr>
-{% else %}<tr><td class="muted">None.</td></tr>{% endfor %}</tbody></table>
+    <h2>Looked at, not reported <small class="muted">differences inside a stated tolerance</small></h2>
+    <div class="callout">
+      <div style="display:flex;gap:14px;align-items:baseline"><span class="tile-v">{{ t.rounding }}</span>
+        <span>rounding differences in totals of factored columns (PCU, AADT, ESAL, VDF, MSA), each within ±1 or ±2 — seen, counted, and held back.</span></div>
+      <table class="tight small" style="margin-top:6px">
+        <tbody>{% for o in cov.notes %}<tr><td class="mono">{{ o.check_id }}</td><td><a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a></td></tr>{% endfor %}</tbody>
+      </table>
+      <p class="small muted" style="margin:6px 0 0">A total may differ from the sum of rows rounded one by one by up to rows × 0.5. Exact columns (counts, lengths) get no tolerance and are reported.</p>
+    </div>
 
-<h2>Sheets profiled but not loaded <small class="muted">{{ cov.unloaded|length }} — read for structure and error cells, not turned into assertions</small></h2>
-<p class="small">{% for s in cov.unloaded %}<span class="mono">{{ s.sheet }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    <h2>Not evaluable <small class="muted">{{ cov.unevaluable|length }} — extraction debt, recorded instead of guessed</small></h2>
+    <table class="tight small"><tbody>{% for o in cov.unevaluable %}
+      <tr><td class="mono">{{ o.check_id }}</td><td><a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{{ o.title }}</a><div class="muted">{{ o.summary }}</div></td></tr>
+    {% else %}<tr><td class="muted">None.</td></tr>{% endfor %}</tbody></table>
+
+    <h2>Sheets profiled, not loaded <small class="muted">{{ cov.unloaded|length }} — read for structure and error cells only</small></h2>
+    <p class="small mono" style="line-height:1.6">{% for s in cov.unloaded %}{{ s.sheet }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% if cov.empty_sheets %}<p class="small muted">Plus {{ cov.empty_sheets|length }} empty sheet{{ 's' if cov.empty_sheets|length != 1 }} with no cells: {% for s in cov.empty_sheets %}<span class="mono">{{ s.sheet }}</span>{% if not loop.last %} · {% endif %}{% endfor %}.</p>{% endif %}
+  </div>
+</div>
 {% endblock %}

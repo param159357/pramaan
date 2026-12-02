@@ -142,3 +142,28 @@ Tests (the acceptance tests skip themselves when `samples/` is absent):
 ```
 
 Data lives in `data/` (gitignored); override with `PRAMAAN_DATA` / `PRAMAAN_DB`.
+
+## Day 10 — the seven screens
+
+```
+.venv\Scripts\uvicorn app.main:app          # http://127.0.0.1:8000
+```
+
+No npm and no build step: Jinja2 templates, HTMX (`app/web/static/vendor/htmx.min.js`, 2.0.4) and PDF.js
+(`app/web/static/vendor/pdfjs/`, 6.3.289) are served as static files. Every figure on every screen is read from
+the case database; `app/web/screens.py` holds the read models.
+
+| # | Screen | Route |
+|---|---|---|
+| 1 | Upload — drop the DPR folder; it becomes a case and the pipeline starts in the background | `/` |
+| 2 | Progress — pages, sheets, tables, assertions, counted live (page by page inside each PDF) | `/cases/<id>/progress` |
+| 3 | Coverage — what was read and what was not, shown before any finding | `/cases/<id>/coverage` |
+| 4 | Self-check — the P- and RL-family passing checks, each with its count | `/cases/<id>/self-check` |
+| 5 | Findings — verify-first order; severity, confidence and review state in separate columns; filters | `/cases/<id>/findings` |
+| 6 | Evidence viewer — claim on the left; the PDF page (PDF.js, bbox boxed) or the Excel cell (grid) on the right; Accept / Reject / Ask consultant | `/cases/<id>/findings/<obs_id>` |
+| 7 | Export — PDF report and XLSX, both with severity, clause, action and the officer's decision | `/cases/<id>/export` |
+
+Demo views: `/cases/<id>/ribbon` (three TCS segmentations, DEMO 2), `/cases/<id>/profile` (DEMO 1),
+`/cases/<id>/superelevation` (DEMO 3). In the evidence viewer: <kbd>J</kbd>/<kbd>K</kbd> next/previous finding,
+<kbd>[</kbd>/<kbd>]</kbd> step through the cited values, <kbd>A</kbd>/<kbd>R</kbd>/<kbd>C</kbd> decide, <kbd>B</kbd> back to the
+box, <kbd>F</kbd> whole page. Decisions are stored in `reviews`, apart from `observations`, so a re-run keeps them.

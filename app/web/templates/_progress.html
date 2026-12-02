@@ -1,0 +1,39 @@
+{% set running = job and job.stage not in ('done', 'failed') %}
+<div id="prog" {% if running %}hx-get="/cases/{{ case.case_id }}/progress?frag=1" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <div class="counters">
+    <div><div class="v">{{ '{:,}'.format([job.pages_read if job else 0, live.pages + live.slides]|max) }}</div><div class="l">pages read</div></div>
+    <div><div class="v">{{ live.sheets }}</div><div class="l">sheets profiled · {{ live.sheets_loaded }} loaded</div></div>
+    <div><div class="v">{{ '{:,}'.format(live.tables) }}</div><div class="l">tables found</div></div>
+    <div><div class="v">{{ '{:,}'.format(live.assertions) }}</div><div class="l">assertions, each with its page or cell</div></div>
+  </div>
+  {% if job %}
+    {% set done = job.docs|selectattr('status', 'in', ['done', 'failed'])|list|length %}
+    <div class="pbar"><span style="width:{{ (100 * (done + (1 if job.stage == 'done' else 0)) / (job.docs|length + 1))|round(1) }}%"></span></div>
+    <p class="small">
+      <b>{{ job.stage if job.stage != 'done' else 'Finished' }}</b>
+      <span class="mono muted">· {{ '%d:%02d' % (job.elapsed // 60, job.elapsed % 60) }} elapsed · document {{ [done + 1, job.docs|length]|min }} of {{ job.docs|length }}</span>
+      {% if job.stage == 'done' %} · {{ live.observations.get('finding', 0) }} findings, {{ live.observations.get('pass', 0) }} passing checks · <a href="/cases/{{ case.case_id }}/coverage">Coverage →</a>{% endif %}
+      {% if job.error %}<span class="bad"> · {{ job.error }}</span>{% endif %}
+    </p>
+    <table class="tight">
+      <thead><tr><th>Document</th><th style="width:90px">Status</th><th class="num">Pages</th><th class="num">Sheets</th><th class="num">Tables</th><th class="num">Records</th><th class="num">Time</th></tr></thead>
+      <tbody>{% for d in job.docs %}{% set st = d.stats %}
+        <tr><td>{{ d.name }}{% if d.error %}<div class="small bad">{{ d.error }}</div>{% endif %}</td>
+          <td class="stat-{{ d.status }}">{{ d.status }}{% if d.status == 'reading' %}…{% endif %}</td>
+          <td class="num">{% if d.status == 'reading' and d.of %}{{ d.page }} / {{ d.of }}{% else %}{{ st.pages or '' }}{% endif %}</td><td class="num">{{ st.sheets or '' }}</td><td class="num">{{ st.tables or '' }}</td>
+          <td class="num">{{ '{:,}'.format(st.records) if st.records else '' }}</td>
+          <td class="num">{{ '%.0f s' % d.secs if d.secs is not none else '' }}</td></tr>
+      {% endfor %}
+        <tr><td><i>Checks across all documents</i></td><td class="stat-{{ 'done' if job.stage == 'done' else ('reading' if job.stage == 'Running checks' else 'queued') }}">{{ 'done' if job.stage == 'done' else ('running…' if job.stage == 'Running checks' else 'queued') }}</td>
+          <td colspan="5" class="num small">{% if job.stage == 'done' %}{{ live.observations.values()|sum }} observations{% endif %}</td></tr>
+      </tbody>
+    </table>
+  {% else %}
+    <p class="small muted">No pipeline is running for this case in this server process. The counts above are what the case holds.
+      {% if live.observations %}<a href="/cases/{{ case.case_id }}/coverage">Coverage →</a>{% endif %}</p>
+    <table class="tight">
+      <thead><tr><th>Document</th><th>Status</th><th>Kind</th></tr></thead>
+      <tbody>{% for d in docs %}<tr><td>{{ d.filename }}</td><td class="stat-{{ 'done' if d.status == 'loaded' else d.status }}">{{ d.status }}</td><td class="mono">{{ d.kind }}</td></tr>{% endfor %}</tbody>
+    </table>
+  {% endif %}
+</div>

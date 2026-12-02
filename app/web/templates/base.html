@@ -4,14 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}PRAMAAN{% endblock %}</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=6">
+  <script src="/static/vendor/htmx.min.js"></script>
+  {% block head %}{% endblock %}
 </head>
 <body>
-  <header>
+  {% set step = step|default('') %}
+  <header class="top">
     <a class="brand" href="/">PRAMAAN</a>
-    <span class="tag">Project Report Appraisal, Measurement, Audit &amp; Analysis</span>
-    {% if case %}<nav><a href="/cases/{{ case.case_id }}">{{ case.name }}</a> · <a href="/cases/{{ case.case_id }}/findings">Findings</a> · <a href="/cases/{{ case.case_id }}/queue">Verify-first queue</a> · <a href="/cases/{{ case.case_id }}/ribbon">Ribbon</a> · <a href="/cases/{{ case.case_id }}/geometry">Geometry</a> · <a href="/cases/{{ case.case_id }}/quantity">Quantity</a> · <a href="/cases/{{ case.case_id }}/explorer">Model explorer</a> · <a href="/cases/{{ case.case_id }}/coverage">Coverage</a></nav>{% endif %}
+    {% if case %}
+    <span class="case" title="{{ case.name }}">{{ case.case_id }} · {{ case.name }}</span>
+    <nav class="steps">
+      {% set c = '/cases/' ~ case.case_id %}
+      <a href="/" class="{{ 'on' if step == 'upload' }}"><b>1</b>Upload</a>
+      <a href="{{ c }}/progress" class="{{ 'on' if step == 'progress' }}"><b>2</b>Progress</a>
+      <a href="{{ c }}/coverage" class="{{ 'on' if step == 'coverage' }}"><b>3</b>Coverage</a>
+      <a href="{{ c }}/self-check" class="{{ 'on' if step == 'self' }}"><b>4</b>Self-check</a>
+      <a href="{{ c }}/findings" class="{{ 'on' if step == 'findings' }}"><b>5</b>Findings</a>
+      <a href="{{ c }}/review" class="{{ 'on' if step == 'evidence' }}"><b>6</b>Evidence</a>
+      <a href="{{ c }}/export" class="{{ 'on' if step == 'export' }}"><b>7</b>Export</a>
+      <span class="sep"></span>
+      <a href="{{ c }}/ribbon" class="{{ 'on' if step == 'ribbon' }}">Ribbon</a>
+      <a href="{{ c }}/profile" class="{{ 'on' if step == 'profile' }}">Profile</a>
+      <a href="{{ c }}/superelevation" class="{{ 'on' if step == 'se' }}">Superelevation</a>
+      <a href="{{ c }}" class="{{ 'on' if step == 'case' }}">Model</a>
+    </nav>
+    {% else %}
+    <span class="case">Project Report Appraisal, Measurement, Audit &amp; Analysis</span>
+    {% endif %}
   </header>
-  <main>{% block body %}{% endblock %}</main>
+  <main class="{% block mainclass %}{% endblock %}">{% block body %}{% endblock %}</main>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

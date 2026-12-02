@@ -18,6 +18,8 @@ from typing import Any
 
 import pdfplumber
 
+from app.ingest import progress
+
 from app.ingest.workbook import TOTAL_RE, Cell, Record, Table
 from app.model.normalise import norm_text
 
@@ -278,6 +280,7 @@ def read_pdf(path: Path | str, doc_id: str = "doc") -> PdfResult:
         for page in pdf.pages:
             info = classify_page(page)
             res.pages.append(info)
+            progress.page(len(res.pages), len(pdf.pages))
             if info.kind != "digital":
                 continue
             found = []

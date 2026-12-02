@@ -119,3 +119,100 @@ def render(con, case_id: str) -> tuple[str, list[dict]]:
     svg = (f'<svg class="ribbon" viewBox="0 0 {W} {y + 4}" role="img" aria-label="Alignment ribbon, design chainage '
            f'{format_chainage(lo)} to {format_chainage(hi)}">' + "".join(parts).replace("__H__", str(y)) + "</svg>")
     return svg, ls
+
+
+# ---------------------------------------------------------------- DEMO 2: the three TCS segmentations
+
+TCS_ORDER = ("Schedule B", "TCS Schedule", "Cost Estimate")
+TCS_NAMES = {"Schedule B": ("Schedule B", "contract schedule"),
+             "TCS Schedule": ("TCS Schedule", "as issued"),
+             "Cost Estimate": ("Cost estimate", "'TCS Schedule' sheet")}
+
+
+def _tcs_sources(con, case_id: str):
+    srcs = sources(con, case_id)
+    key = lambda s: next((i for i, n in enumerate(TCS_ORDER) if s.label.startswith(n)), 9)
+    return sorted(srcs, key=key)
+
+
+def tcs_ribbon(con, case_id: str, lo: int | None = None, hi: int | None = None) -> dict:
+    """Three lanes of TCS segments on DESIGN chainage, every boundary drawn as a tick through its lane.
+
+    A boundary drawn in dark ink is printed at the same metre in at least one other source; a boundary in
+    the highlight colour is printed nowhere else. Where a source has no segments the lane is hatched.
+    """
+    srcs = _tcs_sources(con, case_id)
+    plo, phi = config.PROJECT_EXTENT_DESIGN
+    lo, hi = max(lo or plo, plo), min(hi or phi, phi)
+    if hi - lo < 200:
+        lo, hi = plo, phi
+    W, LW, TOP, LH, GAP = 1400, 200, 30, 54, 14
+    x = lambda ch: LW + (ch - lo) / (hi - lo) * (W - LW - 12)
+    bsets = [s.boundaries for s in srcs]
+    parts = []
+    step = next(s for s in (500, 1000, 2000, 5000, 10000) if (hi - lo) / s <= 14)
+    y_end = TOP + len(srcs) * (LH + GAP)
+    for ch in range((lo // step + 1) * step, hi + 1, step):
+        parts.append(f'<line class="grid" x1="{x(ch):.1f}" x2="{x(ch):.1f}" y1="{TOP - 6}" y2="{y_end}"/>'
+                     f'<text class="tick" x="{x(ch):.1f}" y="{TOP - 12}" text-anchor="middle">{format_chainage(ch)}</text>')
+    codes = sorted({g.code or "—" for s in srcs for g in s.segs})
+    shade = {c: ("#2f6fa8", "#7fa8cf", "#4c86bd", "#a9c4e0")[i % 4] for i, c in enumerate(codes)}
+    stats = []
+    for li, s in enumerate(srcs):
+        y = TOP + li * (LH + GAP)
+        others = set().union(*(b for j, b in enumerate(bsets) if j != li)) if len(bsets) > 1 else set()
+        name, sub = next((v for k, v in TCS_NAMES.items() if s.label.startswith(k)), (s.label, ""))
+        shared = len(bsets[li] & others)
+        stats.append(dict(label=s.label, name=name, segments=len(s.segs), boundaries=len(bsets[li]), shared=shared,
+                          first=s.segs[0].f, last=s.segs[-1].t,
+                          coverage=sum(min(g.t, phi) - max(g.f, plo) for g in s.segs if g.t > plo and g.f < phi) / (phi - plo)))
+        parts.append(f'<text class="lab" x="0" y="{y + LH / 2 - 3:.1f}">{escape(name)}</text>'
+                     f'<text class="sub" x="0" y="{y + LH / 2 + 13:.1f}">{escape(sub)} · {len(s.segs)} segments</text>')
+        # hatched where this source says nothing
+        covered = [(g.f, g.t) for g in s.segs]
+        holes, cur = [], lo
+        for f, t in covered:
+            if f > cur:
+                holes.append((cur, min(f, hi)))
+            cur = max(cur, t)
+        if cur < hi:
+            holes.append((cur, hi))
+        for f, t in holes:
+            if t > lo and f < hi and t - f > 0:
+                f2, t2 = max(f, lo), min(t, hi)
+                parts.append(f'<rect class="gap" x="{x(f2):.1f}" y="{y + 6}" width="{max(x(t2) - x(f2), 1):.1f}" height="{LH - 12}"/>')
+                if x(t2) - x(f2) > 150:
+                    parts.append(f'<text class="gapl" x="{(x(f2) + x(t2)) / 2:.1f}" y="{y + LH / 2 + 4:.1f}" '
+                                 f'text-anchor="middle">not covered · {format_chainage(f2)} – {format_chainage(t2)}</text>')
+        for g in s.segs:
+            if g.t <= lo or g.f >= hi:
+                continue
+            f2, t2 = max(g.f, lo), min(g.t, hi)
+            x0, x1 = x(f2), x(t2)
+            e = g.ev[0] if g.ev else {}
+            href = (f'/cases/{case_id}/evidence?doc_id={e.get("doc_id")}' +
+                    (f'&sheet={e["sheet"]}&cell={e["cell"]}' if e.get("sheet") else
+                     f'&page={e.get("page_no")}&bbox={e.get("bbox") or ""}&value={e.get("value") or ""}')) if e else "#"
+            tip = f'{g.code or "—"} · {format_chainage(g.f)} – {format_chainage(g.t)} ({g.t - g.f:,} m) · {s.label}'
+            parts.append(f'<a href="{escape(href)}"><rect class="seg" x="{x0:.1f}" y="{y + 10}" width="{max(x1 - x0, 0.8):.1f}" '
+                         f'height="{LH - 20}" fill="{shade[g.code or "—"]}" data-tip="{escape(tip)}"/>')
+            if x1 - x0 > 44:
+                parts.append(f'<text x="{(x0 + x1) / 2:.1f}" y="{y + LH / 2 + 4:.1f}" text-anchor="middle" '
+                             f'font-size="11" fill="#fff" pointer-events="none">{escape((g.code or "—").replace("TCS-", ""))}</text>')
+            parts.append('</a>')
+        for b in sorted(bsets[li]):
+            if lo <= b <= hi:
+                cls = "bd" if b in others else "bd alone"
+                parts.append(f'<line class="{cls}" x1="{x(b):.1f}" x2="{x(b):.1f}" y1="{y + 3}" y2="{y + LH - 3}"/>')
+    # where two adjacent lanes print the same boundary, join the ticks across the gap so agreement reads as one line
+    for li in range(len(srcs) - 1):
+        y0 = TOP + li * (LH + GAP) + LH - 3
+        for b in sorted(bsets[li] & bsets[li + 1]):
+            if lo <= b <= hi:
+                parts.append(f'<line class="bd" x1="{x(b):.1f}" x2="{x(b):.1f}" y1="{y0}" y2="{y0 + GAP + 6}"/>')
+    defs = ('<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+            '<rect width="7" height="7" fill="#fafaf8"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d6d6d2" stroke-width="2"/>'
+            '</pattern></defs>')
+    svg = (f'<svg class="tcs" viewBox="0 0 {W} {y_end + 4}" role="img" aria-label="TCS segmentation in three sources, '
+           f'{format_chainage(lo)} to {format_chainage(hi)}">{defs}' + "".join(parts) + "</svg>")
+    return dict(svg=svg, stats=stats, lo=lo, hi=hi)

@@ -1,0 +1,10 @@
+{% set dec = review.decision if review else None %}
+<form class="review" id="review" hx-post="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}/review" hx-target="#review" hx-swap="outerHTML">
+  <div class="btns">
+    <button type="submit" name="decision" value="{{ 'clear' if dec == 'accept' else 'accept' }}" class="accept {{ 'on' if dec == 'accept' }}" data-key="a">Accept <kbd>A</kbd></button>
+    <button type="submit" name="decision" value="{{ 'clear' if dec == 'reject' else 'reject' }}" class="reject {{ 'on' if dec == 'reject' }}" data-key="r">Reject <kbd>R</kbd></button>
+    <button type="submit" name="decision" value="{{ 'clear' if dec == 'ask' else 'ask' }}" class="ask {{ 'on' if dec == 'ask' }}" data-key="c">Ask consultant <kbd>C</kbd></button>
+  </div>
+  <textarea name="note" placeholder="Note for the record or question to the consultant (optional)">{{ review.note if review and review.note else '' }}</textarea>
+  <div class="state">{% if review %}{{ decisions[review.decision] }} · {{ review.decided_at }} UTC{% if next_id %} · <a href="/cases/{{ case.case_id }}/findings/{{ next_id }}">next finding →</a>{% endif %}{% else %}Not yet reviewed. The decision is stored with the case and goes into both exports.{% endif %}</div>
+</form>

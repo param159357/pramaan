@@ -1,25 +1,31 @@
 {% extends "base.html" %}
-{% block title %}Geometry — {{ case.name }}{% endblock %}
-{% macro badge(o) %}{% if o %}<a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}"><span class="st {{ o.status }}">{{ o.status }}</span></a>{% else %}<span class="muted">not run</span>{% endif %}{% endmacro %}
+{% block title %}{{ 'Superelevation' if part == 'superelevation' else 'Profile' }} — {{ case.name }}{% endblock %}
+{% macro badge(o) %}{% if o %}<a href="/cases/{{ case.case_id }}/findings/{{ o.obs_id }}">{% if o.status == 'pass' %}<span class="pass">PASS</span>{% elif o.status == 'finding' %}<span class="sev {{ o.severity }}">{{ o.severity }}</span>{% else %}<span class="st {{ o.status }}">{{ o.status }}</span>{% endif %}</a> <span class="mono small">{{ o.check_id }}</span>{% else %}<span class="muted">not run</span>{% endif %}{% endmacro %}
 {% block body %}
 <div class="viz-root">
-<h1>Geometry <small class="muted">the rule library applied to the Curve Report and the drawings · DESIGN chainage</small></h1>
 
-<h2>The vertical profile, re-derived {{ badge(obs.get('P-01')) }}</h2>
+{% if part != 'superelevation' %}
+<div class="phead">
+  <h1>Vertical profile, re-derived <small class="muted">DEMO 1 · DESIGN chainage</small></h1>
+  <span>{{ badge(obs.get('P-01')) }}</span>
+</div>
 {% if charts %}
-  <p class="lead">The finished road level recomputed at every drawn station from the Curve Report's {{ n_pvis }} PVIs alone —
-  straight grades and parabolic vertical curves — against the FRL printed on the Plan &amp; Profile sheets.</p>
+  <p class="lead" style="margin-top:0">The finished road level recomputed at every drawn station from the Curve Report's {{ n_pvis }} PVIs alone —
+  straight grades and parabolic vertical curves — laid over the FRL printed on the Plan &amp; Profile sheets.</p>
   <div class="tiles">
     <div class="tile"><div class="tile-v">{{ '{:,}'.format(stats.stations) }}</div><div class="tile-l">stations compared</div></div>
+    <div class="tile"><div class="tile-v">{{ n_pvis }}</div><div class="tile-l">PVIs in the VCR</div></div>
     <div class="tile"><div class="tile-v">{{ '%.1f' % stats.mean_abs_mm }} mm</div><div class="tile-l">mean absolute difference</div></div>
-    <div class="tile"><div class="tile-v">{{ '%.1f' % stats.max_abs_mm }} mm</div><div class="tile-l">maximum difference</div></div>
-    <div class="tile"><div class="tile-v">{{ stats.over_5mm }}</div><div class="tile-l">stations above 5 mm</div></div>
+    <div class="tile"><div class="tile-v">{{ '%.1f' % stats.max_abs_mm }} mm</div><div class="tile-l">largest difference</div></div>
+    <div class="tile"><div class="tile-v">{{ '{:,}'.format(stats.within_1mm) }}</div><div class="tile-l">within 1 mm</div></div>
+    <div class="tile"><div class="tile-v">{{ stats.over_5mm }}</div><div class="tile-l">above 5 mm</div></div>
   </div>
   <div class="chart-wrap">
     <div class="legend"><span class="key" style="--k:var(--series-2)"></span>FRL printed on the Plan &amp; Profile
-      <span class="key thin" style="--k:var(--series-1)"></span>FRL recomputed from the Curve Report</div>
+      <span class="key thin" style="--k:var(--series-1)"></span>FRL recomputed from the Curve Report
+      <span class="muted" style="margin-left:12px">— the two lines lie on top of each other; that is the result.</span></div>
     {{ charts.overlay|safe }}
-    <h3>Residual: drawn − recomputed</h3>
+    <h3>Residual: drawn − recomputed <span class="muted small">every one of {{ '{:,}'.format(stats.stations) }} stations, against a ±5 mm band</span></h3>
     {{ charts.residual|safe }}
     <div id="tip" class="tip" hidden></div>
   </div>
@@ -30,29 +36,45 @@
   <p class="muted">Needs the Curve Report (VCR) and the Plan &amp; Profile drawings in this case.</p>
 {% endif %}
 
-<h2>Rules <small class="muted">each checked against the consultant's own stated minimum before it is applied</small></h2>
-<table>
-  <thead><tr><th>Check</th><th>Result</th><th>Status</th></tr></thead>
+<h2>Rules on the same geometry <small class="muted">each checked against the consultant's own stated minimum before it is applied</small></h2>
+<table class="tight">
   <tbody>{% for cid in ['RL-01', 'P-02', 'P-03', 'P-04', 'P-14', 'I-14'] if obs.get(cid) %}{% set o = obs[cid] %}
-    <tr><td class="mono">{{ cid }}</td><td>{{ o.title }}</td><td>{{ badge(o) }}</td></tr>{% endfor %}</tbody>
+    <tr><td style="width:180px">{{ badge(o) }}</td><td>{{ o.title }}</td></tr>{% endfor %}</tbody>
 </table>
+{% endif %}
 
-<h2>Superelevation for identical radius and design speed {{ badge(obs.get('R-12')) }}</h2>
-{% if e_groups %}
-  <table>
-    <thead><tr><th class="num">Radius</th><th class="num">Design speed</th><th>e% on the drawings</th><th></th></tr></thead>
-    <tbody>{% for g in e_groups %}
-      <tr><td class="num"><b>{{ g.radius }}</b></td><td class="num">{{ g.design_speed }}</td><td>{{ g.e_on_the_drawings }}</td>
-        <td>{% if g.project_minimum_radius %}<span class="warn">project minimum radius</span>{% endif %}</td></tr>{% endfor %}</tbody>
+{% if part != 'profile' %}
+<div class="phead" {% if part == 'geometry' %}style="margin-top:20px"{% endif %}>
+  <h1>Superelevation for the same radius and design speed <small class="muted">DEMO 3 · as printed in the HIP blocks of the drawings</small></h1>
+  <span>{{ badge(obs.get('R-12')) }} &nbsp; {{ badge(obs.get('T-04')) }}</span>
+</div>
+{% if se %}
+  <p class="lead" style="margin-top:0">Curves of identical radius and design speed should carry the same e%. Each row is one radius/speed group;
+    each chip is one curve, at its HIP chainage. Click a chip to see the HIP block it was read from.</p>
+  <table class="se tight">
+    <thead><tr><th class="num" style="width:80px">Radius</th><th class="num" style="width:70px">Speed</th><th class="num" style="width:56px">Curves</th>
+      <th style="width:150px">e% on the drawings</th><th class="num" style="width:110px">V²/225R</th><th>Each curve: e% at HIP chainage</th></tr></thead>
+    <tbody>{% for g in se %}{% set flag = not g.consistent and g.numeric %}
+      <tr class="{{ 'flag' if flag }}{{ ' key' if flag and g.project_min }}">
+        <td class="num" style="white-space:normal"><b>{{ '%g' % g.radius }} m</b>{% if g.project_min %}<div class="small" style="font-family:inherit;color:var(--sev-1);font-weight:600;line-height:1.1">project minimum radius</div>{% endif %}</td>
+        <td class="num">{{ g.speed }} km/h</td>
+        <td class="num">{{ g.n }}</td>
+        <td class="mono">{% for e, n in g.counts %}{% if loop.index > 1 %} · {% endif %}{% if flag and loop.index > 1 %}<b class="bad">{{ n }}× {{ e }}{{ '%' if e[0].isdigit() }}</b>{% else %}{{ n }}× {{ e }}{{ '%' if e[0].isdigit() }}{% endif %}{% endfor %}</td>
+        <td class="num">{{ '%.1f' % g.e_formula }}%</td>
+        <td>{% for m in g.members %}<a class="ech {{ 'odd' if m.odd }}{{ ' min' if m.odd and g.project_min }}" href="/cases/{{ case.case_id }}/evidence?doc_id={{ m.doc_id }}&page={{ m.page_no }}&bbox={{ m.bbox|urlencode }}&value={{ m.e|urlencode }}&note={{ ('R ' ~ ('%g' % g.radius) ~ ' m, V ' ~ g.speed ~ ' at ' ~ m.label)|urlencode }}" title="{{ m.label }}">{{ m.e }}{{ '%' if m.e[0].isdigit() }} <span style="font-weight:400">{{ m.label }}</span></a>{% endfor %}</td>
+      </tr>{% endfor %}</tbody>
   </table>
-  {% if obs.get('T-04') %}<p class="lead"><span class="pri critical">CRITICAL</span> {{ obs['T-04'].title }}.
-    <a href="/cases/{{ case.case_id }}/findings/{{ obs['T-04'].obs_id }}">Evidence →</a></p>{% endif %}
-  <p class="small muted">Whether a design reason exists (built-up section, structure, junction) is not established.
-    These are reconciliation requests.</p>
-{% else %}<p class="muted">No inconsistent groups, or the drawings are not loaded.</p>{% endif %}
+  {% if obs.get('T-04') and obs['T-04'].status == 'finding' %}
+  <div class="callout" style="margin-top:10px"><span class="sev {{ obs['T-04'].severity }}">{{ obs['T-04'].severity }}</span>
+    <b>{{ obs['T-04'].title }}.</b> <a href="/cases/{{ case.case_id }}/findings/{{ obs['T-04'].obs_id }}">Open the evidence →</a>
+    <div class="small muted" style="margin-top:4px">Whether a design reason exists (built-up section, structure, junction) is not established. This is a reconciliation request.</div></div>
+  {% endif %}
+  <p class="small muted">V²/225R is the IRC superelevation that would fully balance the curve without friction, shown for reference only; the cap is 7%. NC/NR: normal camber / reverse camber removed.</p>
+{% else %}<p class="muted">The drawings' HIP blocks are not loaded in this case.</p>{% endif %}
+{% endif %}
 </div>
 
-{% if charts %}
+{% if charts and part != 'superelevation' %}
 <script>
 (() => {
   const data = JSON.parse(document.getElementById('profile-data').textContent);
