@@ -1057,7 +1057,11 @@ def r11(con, case_id: str) -> list[Observation]:
         return [Observation(check_id="R-11", family="reconciliation", status=UNEVALUABLE,
                             title="Curve TCS assignment: REF1 or the issued TCS Schedule not found", summary="", key="r11")]
     curves, lookup, width = ref1_curves(wb["REF1"])
-    issued = [(s.f, s.t, norm_tcs(s.code) or s.code) for s in iss.segs]
+    issued = [(s.f, s.t, norm_tcs(s.code) or s.code) for s in iss.segs if s.code]
+    if not issued:
+        return [Observation(check_id="R-11", family="reconciliation", status=UNEVALUABLE, key="r11",
+                            title="Curve TCS assignment not checked: no TCS code was read from the issued TCS Schedule",
+                            summary=f"{len(iss.segs)} interval(s) read, none with a TCS code.")]
     res = classify_curves(curves, issued)
     n, na = len(curves), len(res["na"])
     resolved = n - na

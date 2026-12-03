@@ -96,9 +96,11 @@ def internal(src: Source) -> Observation:
     share = cov / (hi - lo)
     ok = not gaps and not overlaps and not bad_len
     rng = f"{format_chainage(src.segs[0].f)} → {format_chainage(src.segs[-1].t)}"
+    len_txt = (f"Length = To − From on {n_len - len(bad_len)}/{n_len} rows" if n_len
+               else "Length = To − From not checked (no Length column read)")
     summary = (f"{len(src.segs)} segments, {rng}: {len(gaps)} gaps, {len(overlaps)} overlaps, "
-               f"Length = To − From on {n_len - len(bad_len)}/{n_len} rows, Σ length {total:,.0f} m, "
-               f"covering {share:.0%} of the design extent.")
+               f"{len_txt}" + (f", Σ length {total:,.0f} m" if n_len else "")
+               + f", covering {share:.0%} of the design extent.")
     evid = []
     for a, b in (gaps + overlaps)[:10]:
         evid += a.ev[:2] + b.ev[:2]
@@ -106,7 +108,8 @@ def internal(src: Source) -> Observation:
         evid += s.ev
     return Observation(
         check_id="P-13", family="internal", status=PASS if ok else FINDING,
-        title=f"Interval contiguity and Length = To − From — {src.label}",
+        title=(f"Interval contiguity and Length = To − From — {src.label}" if n_len
+               else f"Interval contiguity (Length not read) — {src.label}"),
         summary=summary, impact=P.QUANTITY, base_priority=P.MINOR, method="exact",
         datum=config.DATUM_DESIGN, cites_chainage=True, key=src.table.table_id,
         detail=dict(segments=len(src.segs), range=rng, gaps=[(a.t, b.f) for a, b in gaps],

@@ -542,7 +542,7 @@ def write_report(metas: dict) -> str:
               "Crashes on thin input, fixed: quantity (a side block without its value cell; a row without its block "
               "label; consumers without a BOQ item), geometry and divided (a vertical curve without both grades; no "
               "grade read at all, P-14; a curve without its PI station), schedule_d (a curve without a stated R_min), drawings (evidence for a "
-              "field not read), arithmetic (an assertion outside any table).", "",
+              "field not read), consistency R-11 (issued intervals without a TCS code), arithmetic (an assertion outside any table).", "",
               "The gate's pass count is a count of claims. After the sweep, none of them is a claim about nothing; "
               "the full pipeline on the real samples gives the same report as before (0 observations moved).", ""]
     _table(L, FORMAT, A, B, "A2")

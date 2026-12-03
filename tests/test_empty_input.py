@@ -160,7 +160,8 @@ def cost_base(cost_case):
 
 
 @pytest.mark.parametrize("attr", ["radius", "design_speed", "minimum_radius", "radius_m", "design_speed_kmph",
-                                  "superelevation_pct", "pvi_elevation", "pvi_station", "hip_station"])
+                                  "superelevation_pct", "pvi_elevation", "pvi_station", "hip_station",
+                                  "grade_in", "grade_out", "pi_station"])
 def test_drawings_case_without_a_column_gives_no_false_pass(drawings_base, attr):
     con, case_id, base = drawings_base
     mem = _copy(con)
@@ -169,7 +170,8 @@ def test_drawings_case_without_a_column_gives_no_false_pass(drawings_base, attr)
     assert _false_passes(mem, case_id, base) == []
 
 
-@pytest.mark.parametrize("attr", ["quantity", "rate", "amount_rs", "value", "length", "boq_item", "ch_from", "ch_to"])
+@pytest.mark.parametrize("attr", ["quantity", "rate", "amount_rs", "value", "length", "boq_item", "ch_from", "ch_to",
+                                  "tcs_code", "block", "length_m"])
 def test_cost_case_without_a_column_gives_no_false_pass(cost_base, attr):
     con, case_id, base = cost_base
     mem = _copy(con)
