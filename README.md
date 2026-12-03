@@ -168,10 +168,11 @@ Demo views: `/cases/<id>/ribbon` (three TCS segmentations, DEMO 2), `/cases/<id>
 <kbd>[</kbd>/<kbd>]</kbd> step through the cited values, <kbd>A</kbd>/<kbd>R</kbd>/<kbd>C</kbd> decide, <kbd>B</kbd> back to the
 box, <kbd>F</kbd> whole page. Decisions are stored in `reviews`, apart from `observations`, so a re-run keeps them.
 
-## Mutation testing — 30 mutations, two suites
+## Mutation testing — 30 value + 15 format mutations, two suites
 
 ```
-.venv\Scripts\python -m harness.mutate.overnight          # about 3 hours; writes docs/MUTATION.md
+.venv\Scripts\python -m harness.mutate.overnight                      # A1: 30 value mutations, ~2-3 h
+.venv\Scripts\python -m harness.mutate.overnight --catalogue format  # A2: 15 format mutations, ~30 min
 .venv\Scripts\python -m harness.mutate.overnight --report-only
 ```
 
@@ -179,6 +180,11 @@ Thirty defects of ten kinds (`harness/mutate/catalogue30.py`), each aimed at a c
 quantity +5 %, a Schedule B chainage shifted 10 m, a Curve Report radius below R_min, superelevation 9 % on a
 drawing, a `Mes-MCW(RE)` TCS length, a span total, an RA rate, a design speed on a drawing, a Schedule D IRC
 code, and a wrong unit label corrected (T-07 in reverse).
+
+A2 adds fifteen format mutations: the same kind of value change written the way real documents make it hard
+to read (a number over two lines, a footnote mark, `Rs.`, a decimal comma, a merged cell, a renamed header, a row
+on a continuation page …). A2 is the test of the reader; a catch there must cite the new value. Latest: A1 30/30,
+A2 6/15, B 45/45 — extraction debt 20 percentage points (docs/MUTATION.md).
 
 - **Suite A — end to end:** `samples/` is copied to a temporary folder, the one file is mutated in the copy,
   and the whole pipeline runs from an empty database (`app.cli ingest` of all 15 documents, then `report`).

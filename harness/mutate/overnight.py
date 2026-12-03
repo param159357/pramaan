@@ -440,6 +440,28 @@ def write_report(metas: dict) -> str:
         L += ["**Missed in both suites:** " + ", ".join(m.id for m in both_miss) + " — the check does not report "
               "this defect even when handed the value.", ""]
     L += ["## A2 — format mutations", ""]
+    if any(m.id in A for m in FORMAT):
+        L += ["**What the nine misses say about the reader** (from the run of 03 Dec 2026; each line is checked against "
+              "the per-mutation diagnosis below):", "",
+              "- *Normalisation, not reading* — X07 `Rs. 156.21`, X13 `3800 m`, X14 `1900,00`: the cell text reached "
+              "the assertion layer as written, but the value did not parse to a number, so P-15 / R-13 compared nothing. "
+              "One number parser that strips a currency prefix, a trailing unit and a decimal comma closes all three.",
+              "- *Text cells with separators* — X08 `13,14,636.22` as a text cell: the reader produced no assertion at "
+              "all for M3, and I-01's finding changed without citing the value.",
+              "- *Header matching* — X04 `Curve Radius (m)`: the cell still reached the assertion layer, but not as a "
+              "radius, so P-02 stayed silent — while R-12 and T-02 produced new findings that are not about curve 8. "
+              "A renamed header can create false findings as well as hide true ones.",
+              "- *Line and page geometry in PDF tables* — X01 (number over two lines), X05 (row alone on a continuation "
+              "page, no header): I-10 reads 'N x span total' on one text line under a 'Total' header; neither case "
+              "forms that line. X11 (split with the header repeated) and X02 (span and total in one cell) were caught.",
+              "- *Chainage and label variants* — X10 `136.320`: `parse_chainage` accepts the km form, but R-09's own row "
+              "pattern for the §2.9.3 table expects `136+320`, so the LVUP row was dropped. X15 `DESIGN SPEED (V) = 100 "
+              "KM/H`: the HIP field pattern (`FIELD_RE`, app/drawings/hip.py) is case-sensitive, so the speed was not "
+              "read at all.",
+              "- The cite-the-value rule mattered: in X01, X05, X08, X10 and X13 the target check's output **did** change "
+              "(a row count, a total, a page), and the plain A1 rule would have scored those five as catches. Without "
+              "it A2 would read 11/15 and the debt 8.9 points instead of 20.0 — a flattering number for a reader that did not deliver "
+              "the value.", ""]
     _table(L, FORMAT, A, B, "A2")
     L += ["## A1 — value mutations", ""]
     _table(L, CATALOGUE, A, B, "A1")
