@@ -18,13 +18,14 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
+from app.model.normalise import CH_TEXT
 from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation, ev
 from app.rules import geometric as G
 from app.validate.data import doc_labels
 from app.validate.geometry import RESIDUAL_LIMIT_MM, _fmt_ch, _num, load_pvis
 
 BANDS = {"frl_lhs_m": "LHS", "frl_rhs_m": "RHS"}
-CH_RE = re.compile(r"\b(\d{3})\s*\+\s*(\d{3})\b")
+CH_RE = re.compile(r"\b" + CH_TEXT + r"\b")
 
 
 def _side_from_dpr(con, case_id: str, chainage: int) -> tuple[str | None, dict | None]:

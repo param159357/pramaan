@@ -27,25 +27,25 @@ from itertools import combinations
 
 from app.drawings.hip import COMPARED, same_value
 from app.drawings.profile_band import BAND_LABEL, BANDS
+from app.model.normalise import CH_DEC, NUM, ch_decimal, first_number_text
 from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation, ev
 from app.validate.data import doc_labels
 
 PI_TOL_M = 3.0
-CH_DEC_RE = re.compile(r"(\d{1,3})\s*\+\s*(\d{1,3}(?:\.\d+)?)")
-NUM_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
+CH_DEC_RE = re.compile(CH_DEC)
+NUM_RE = re.compile(NUM)
 LABEL = {"radius_m": "R", "lc_m": "Lc", "ls1_m": "Ls1", "ls2_m": "Ls2", "design_speed_kmph": "V",
          "superelevation_pct": "e%", "deflection": "Δ", "northing": "N", "easting": "E"}
 
 
 def ch_dec(v) -> float | None:
     m = CH_DEC_RE.search(str(v or ""))
-    return None if not m else int(m.group(1)) * 1000 + float(m.group(2))
+    return None if not m else ch_decimal(m.group(1), m.group(2))
 
 
 def num(v) -> str | None:
-    m = NUM_RE.search(str(v or "").replace(",", ""))
-    return m.group(0) if m else None
+    return first_number_text(v)
 
 
 def _records(con, case_id: str, entity_type: str, labels: dict) -> dict[str, dict[str, dict[str, list[dict]]]]:

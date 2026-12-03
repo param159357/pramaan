@@ -21,15 +21,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.drawings.vector import Bbox, Span, open_doc, spans, union
+from app.model.normalise import CH_DEC, NUM, leading_number_text
 
-HEADER_RE = re.compile(r"^HIP\s*CH\.\s*(\d{1,3})\+(\d{1,3}(?:\.\d+)?)\s*KM$", re.I)
+HEADER_RE = re.compile(r"^HIP\s*CH\.\s*" + CH_DEC + r"\s*KM$", re.I)
 PARTIAL_RE = re.compile(r"^HIP\b", re.I)
-KEYS = r"Design\s*Speed\s*\(V\)|e\s*\(%\)|Ls1|Ls2|Lc|R|N|E|Δ"
+KEYS = r"(?i:Design\s*Speed\s*\(V\))|(?i:e\s*\(%\))|Ls1|Ls2|Lc|R|N|E|Δ"   # labels in any case: 'DESIGN SPEED (V)'
 FIELD_RE = re.compile(rf"(?<![A-Za-z])({KEYS})\s*=\s*(.*?)\s*(?=(?<![A-Za-z])(?:{KEYS})\s*=|$)")
 ATTR = {"R": "radius_m", "LC": "lc_m", "LS1": "ls1_m", "LS2": "ls2_m", "N": "northing", "E": "easting",
         "Δ": "deflection", "V": "design_speed_kmph", "E%": "superelevation_pct"}
 MAX_DIST = 45.0        # pt; a field further than this from every header belongs to no block
-NUM_RE = re.compile(r"^[-+]?\d+(?:\.\d+)?")
+NUM_RE = re.compile(r"^" + NUM)
 DMS_RE = re.compile(r"^(\d+)\s*°\s*(\d+)\s*['′]\s*(\d+(?:\.\d+)?)\s*[\"″]?")
 COMPARED = ("radius_m", "lc_m", "ls1_m", "ls2_m", "design_speed_kmph", "superelevation_pct",
             "deflection", "northing", "easting")
@@ -82,11 +83,10 @@ def norm_field(attr: str, raw: str) -> str | None:
         if not m:
             return None
         return f"{int(m.group(1)) + int(m.group(2)) / 60 + float(m.group(3)) / 3600:.6f}"
-    m = NUM_RE.match(s.replace(",", ""))
-    if not m:
+    t = leading_number_text(s)
+    if t is None:
         return None
-    v = float(m.group(0))
-    return f"{v:g}" if attr in ("design_speed_kmph", "superelevation_pct") else m.group(0)
+    return f"{float(t):g}" if attr in ("design_speed_kmph", "superelevation_pct") else t
 
 
 def _decimals(s: str) -> int:

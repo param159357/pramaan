@@ -20,7 +20,7 @@ from typing import Any
 
 from app.ingest.load import SourceRecord, _assertion
 from app.ingest.workbook import Cell
-from app.model.normalise import is_error, norm_tcs, norm_text
+from app.model.normalise import is_error, norm_tcs, norm_text, parse_number
 
 # Abs/Mes pairs the quantity engine reads. Mes-MCW(RE) generates every main-carriageway
 # reconstruction quantity; its TCS length table is what R-13 reconciles.
@@ -40,7 +40,10 @@ Rows = dict[int, dict[int, Any]]
 
 
 def _num(v: Any) -> float | None:
-    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    """A numeric cell, or a number typed as text with a unit or grouping ('3800 m', '19,031.5')."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    return parse_number(v, decorated_only=True)
 
 
 def _text(v: Any) -> str | None:

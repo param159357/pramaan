@@ -81,6 +81,9 @@ ATTR_MAP: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), a) for p, a in [
     (r"^Description$", "description"),
     (r"^ITEM NO$", "item_no"), (r"^ITEM$", "item"), (r"^RATE$", "rate"), (r"^UNIT$", "unit"),
     (r"^RATE \[col H\]$", "rate_alt"),
+    # Curve Report columns under the names other exports give them
+    (r"^(?:curve\s+)?radius(?:\s+of\s+curve)?\s*(?:\((?:m|metres?)\))?$|^R\s*\(m\)$", "radius"),
+    (r"^design\s*speed\s*(?:\(km/?h\)|\(kmph\))?$|^V\s*\(km/?h\)$", "design_speed"),
 ]]
 
 EXISTING_ATTRS = {"existing_chainage", "existing_reverse_chainage", "existing_ch_from", "existing_ch_to"}

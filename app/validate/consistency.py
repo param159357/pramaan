@@ -24,12 +24,16 @@ from pathlib import Path
 
 from app import config
 from app.model.datum import DatumMap
-from app.model.normalise import format_chainage, norm_tcs
+from app.model.normalise import (CH_ROW, CH_TEXT, DATE_DMY, DATE_ORDINAL, ch_metres, format_chainage, nc,
+                                 norm_tcs)
 from app.observe import guidance as G
 from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation
 
-CH = r"(\d{3})\s*\+\s*(\d{3})"
+# Chainage patterns come from app.model.normalise: CH (free text) for searching prose; CH_ROW wherever the
+# position already says "this is a chainage" (a table row after its serial, a '(CH. …)' label), so a row
+# printing 'Ch.136/320' or '136.320' is read like '136+320'.
+CH = CH_TEXT
 CH_RE = re.compile(r"\b" + CH + r"\b")
 
 
@@ -56,7 +60,7 @@ def flat(s: str | None) -> str:
 
 
 def ch(a: str, b: str) -> int:
-    return int(a) * 1000 + int(b)
+    return ch_metres(a, b)
 
 
 def fmt(m: float) -> str:
@@ -183,7 +187,7 @@ AXLE_STMT = [
 ]
 VDF_TABLE = re.compile(r"(?:Summary of Vehicle Damage Factors|Calculated Vehicle Damage Factor)\s+"
                        r"(?:Multi\s+)?Location\s+.{0,60}?\bNear\s+([A-Z][a-z]+)", re.I | re.S)
-SURVEY_DATE = re.compile(r"on\s+(\d{1,2})(?:st|nd|rd|th)\s+(April|March|May)\s+(\d{4})", re.I)
+SURVEY_DATE = re.compile(r"on\s+" + DATE_ORDINAL, re.I)
 
 
 def axle_statements(text: str) -> list[tuple[str, int | None, int, int, str]]:
@@ -224,7 +228,7 @@ def r08(con, case_id: str) -> list[Observation]:
     main_ch, main_ch_ev = None, None
     for p in _pages(con, case_id, "TRAFFIC"):
         t = flat(p["text"])
-        m = re.search(rf"LOCATION\s+\d\s*[–-]\s*Near\s+{main}\s+\w+\s*\(CH\.?\s*{CH}\)", t, re.I)
+        m = re.search(rf"LOCATION\s+\d\s*[–-]\s*Near\s+{main}\s+\w+\s*\(CH\.?\s*{CH_ROW}\)", t, re.I)
         if m and "...." not in t[m.end():m.end() + 8]:
             main_ch, main_ch_ev = ch(m.group(1), m.group(2)), page_ev(p, quote(t, m.start(), m.end(), 20),
                                                                        f"traffic count station near {main}")
@@ -234,7 +238,7 @@ def r08(con, case_id: str) -> list[Observation]:
     od_rows = []
     for p in _pages(con, case_id, "DPR"):
         t = flat(p["text"])
-        for m in re.finditer(r"\bOD\s+(21\.\d+)\s+(73\.\d+)\s+Near\s+([A-Z][a-z]+)\s+" + CH + r"\s+(\d{2}-\d{2}-\d{4})", t):
+        for m in re.finditer(r"\bOD\s+(21\.\d+)\s+(73\.\d+)\s+Near\s+([A-Z][a-z]+)\s+" + CH_ROW + r"\s+(" + nc(DATE_DMY) + ")", t):
             od_rows.append(dict(place=m.group(3), ch=fmt(ch(m.group(4), m.group(5))), date=m.group(6),
                                 page=p["page_no"], quote=quote(t, m.start(), m.end(), 0), p=p))
     # where the VDF from this survey is used: the multi-axle VDF value, the MSA figure and the design traffic
@@ -580,10 +584,10 @@ def schedule_a_tables(text: str) -> dict:
     out = {}
     m = re.search(r"8\.\s*Minor Bridges(.*?)9\.\s*Culverts", text, re.S)
     if m:
-        out["minor_bridges"] = len(re.findall(r"^\s*\d+\s+\d{3}\+\d{3}\b", m.group(1), re.M))
+        out["minor_bridges"] = len(re.findall(r"^\s*\d+\s+" + nc(CH_ROW) + r"\b", m.group(1), re.M))
     m = re.search(r"9\.\s*Culverts(.*?)10\.\s*Total number of structures", text, re.S)
     if m:
-        rows = re.findall(r"^\s*\d+\s+\d{3}\+\d{3}\s+(Pipe|Box|Slab)\s+Culvert\s+\d+\s+[\d.]+\s*(Canal Syphon)?",
+        rows = re.findall(r"^\s*\d+\s+" + nc(CH_ROW) + r"\s+(Pipe|Box|Slab)\s+Culvert\s+\d+\s+[\d.]+\s*(Canal Syphon)?",
                           m.group(1), re.M)
         out["box_culverts"] = sum(1 for t, _ in rows if t == "Box")
         out["pipe_culverts"] = sum(1 for t, s in rows if t == "Pipe" and not s)
@@ -679,14 +683,14 @@ def survey_rows(text: str) -> list[dict]:
     """DPR traffic-survey tables: Table 4-1 rows (name, lat, lon, place, chainage, date) and Table 4-2 ATCC rows."""
     t = flat(text)
     out = []
-    for m in re.finditer(r"\b(TMC-\d|TVC-\d|OD)\s+(2\d\.\d{4,})\s+(7\d\.\d{4,})\s+(.{0,40}?)\s*" + CH +
-                         r"\s+(\d{2}-\d{2}-\d{4})", t):
+    for m in re.finditer(r"\b(TMC-\d|TVC-\d|OD)\s+(2\d\.\d{4,})\s+(7\d\.\d{4,})\s+(.{0,40}?)\s*" + CH_ROW +
+                         r"\s+(" + nc(DATE_DMY) + ")", t):
         out.append(dict(table="4-1", name=m.group(1), lat=float(m.group(2)), lon=float(m.group(3)),
                         place=m.group(4).strip(), ch=ch(m.group(5), m.group(6)), date=m.group(7),
                         start=m.start(), end=m.end()))
     m0 = re.search(r"Table 4-2", t)
     if m0:
-        for m in re.finditer(r"\b(\d)\s+" + CH + r"\s+(2\d\.\d{4,})\s+(7\d\.\d{4,})", t[m0.end():]):
+        for m in re.finditer(r"\b(\d)\s+" + CH_ROW + r"\s+(2\d\.\d{4,})\s+(7\d\.\d{4,})", t[m0.end():]):
             out.append(dict(table="4-2", name=f"ATCC-{m.group(1)}", lat=float(m.group(4)), lon=float(m.group(5)),
                             place="", ch=ch(m.group(2), m.group(3)), date=None,
                             start=m0.end() + m.start(), end=m0.end() + m.end()))
@@ -779,7 +783,7 @@ def r07(con, case_id: str) -> list[Observation]:
     traffic = []
     for p in _pages(con, case_id, "TRAFFIC"):
         tt = flat(p["text"])
-        for m in re.finditer(r"LOCATION\s+(\d)\s*[–-]\s*(Near\s+[A-Za-z ]+?)\s*\((?:CH|Ch)\.?\s*" + CH + r"\)", tt):
+        for m in re.finditer(r"LOCATION\s+(\d)\s*[–-]\s*(Near\s+[A-Za-z ]+?)\s*\((?:CH|Ch)\.?\s*" + CH_ROW + r"\)", tt):
             if "...." in tt[m.end():m.end() + 6]:
                 continue
             traffic.append(f"{m.group(2)} (CH. {fmt(ch(m.group(3), m.group(4)))})")
@@ -820,7 +824,7 @@ def schedule_b_lvups(text: str) -> list[dict]:
     if not m:
         return []
     out = []
-    for r in re.finditer(r"^\s*(\d+)\s+" + CH + r"\s+([\d.]+)\s+(Yes|No)\s+(\d+\s*x\s*\d+)\s+([\d.]+)\s+(\S+)",
+    for r in re.finditer(r"^\s*(\d+)\s+" + CH_ROW + r"\s+([\d.]+)\s+(Yes|No)\s+(\d+\s*x\s*\d+)\s+([\d.]+)\s+(\S+)",
                          m.group(1), re.M):
         sk = r.group(8)
         out.append(dict(sr=int(r.group(1)), ch=ch(r.group(2), r.group(3)), span=r.group(6).replace(" ", ""),
@@ -833,7 +837,7 @@ def dpr_lvups(text: str) -> list[dict]:
     for m in re.finditer(r"Table 6-11 Proposed LVUP Locations(.*?)Table 6-12", text, re.S):
         if m.group(1).lstrip().startswith("."):          # the list of tables, not the table
             continue
-        for r in re.finditer(r"^\s*(\d+)\.\s+" + CH + r"\s+(\d+\s*x\s*\d+)\s+(\S+)\s+", m.group(1), re.M):
+        for r in re.finditer(r"^\s*(\d+)\.\s+" + CH_ROW + r"\s+(\d+\s*x\s*\d+)\s+(\S+)\s+", m.group(1), re.M):
             sk = r.group(5)
             out.append(dict(sr=int(r.group(1)), ch=ch(r.group(2), r.group(3)), span=r.group(4).replace(" ", ""),
                             skew=None if sk in ("-", "–") else re.sub(r"[o°º]$", "", sk)))
@@ -920,9 +924,9 @@ def major_bridge_mentions(text: str) -> list[tuple[int, str, int, int]]:
     """(chainage, skew or '', start, end) for every major-bridge row in Schedule B: the footpath table
     ('4 Major Bridge 147+960 45°') and the new-bridge table ('4 147+970 3 x 35.35 106.06 Stream … 45°')."""
     out = []
-    for m in re.finditer(r"\bMajor Bridge\s+" + CH + r"\s+(\d+)\s*°", text):
+    for m in re.finditer(r"\bMajor Bridge\s+" + CH_ROW + r"\s+(\d+)\s*°", text):
         out.append((ch(m.group(1), m.group(2)), m.group(3), m.start(), m.end()))
-    for m in re.finditer(r"^\s*\d+\s+" + CH + r"\s+\d+\s*x\s*[\d.]+\s+[\d.]+\s+(?:Stream|Viaduct|River|Canal|Nalla)"
+    for m in re.finditer(r"^\s*\d+\s+" + CH_ROW + r"\s+\d+\s*x\s*[\d.]+\s+[\d.]+\s+(?:Stream|Viaduct|River|Canal|Nalla)"
                          r"\s+2\s*x\s*[\d.]+\s+\S+\s+(\S+)", text, re.M):
         sk = re.sub(r"[°o]$", "", m.group(3))
         out.append((ch(m.group(1), m.group(2)), "" if sk in ("-", "–") else sk, m.start(), m.end()))
@@ -1107,7 +1111,7 @@ def r11(con, case_id: str) -> list[Observation]:
 # ---- R-14  One TCS segment, two start chainages inside Schedule B --------------------------------
 
 HEADING = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,2}){1,3})\s+(?:\([a-z]\)\s*)?[A-Z][a-z]{2,}", re.M)
-ROW_END = re.compile(r"\n\s*(?:\d+\s+)?\d{3}\s*\+\s*\d{3}|\.\s|\n\s*\n")
+ROW_END = re.compile(r"\n\s*(?:\d+\s+)?" + nc(CH_TEXT) + r"|\.\s|\n\s*\n")
 
 
 def sectioned_pages(pages: list[dict]) -> list[tuple[dict, list[tuple[int, str]]]]:

@@ -97,6 +97,43 @@ def norm_number(v: Any) -> str | None:
     return None
 
 
+# A number as consultants type it into a text cell: 'Rs. 156.21', '13,14,636.22', '3800 m', '1900,00'.
+# Strict on purpose — the whole cell must be one number with at most a currency prefix and a unit suffix — so
+# '2 x 12.775', 'SP:84-2019' or '116+670' are never read as numbers.
+_NUM_BODY = (r"(?P<ind>\d{1,3}(?:,\d{2})*,\d{3}(?:\.\d+)?)"      # Indian grouping 13,14,636.22
+             r"|(?P<wes>\d{1,3}(?:,\d{3})+(?:\.\d+)?)"             # Western grouping 1,314,636.22
+             r"|(?P<dc>\d+,\d{1,2})"                              # decimal comma 1900,00
+             r"|(?P<plain>\d+(?:\.\d+)?)")
+_UNIT = r"(?:m|mm|cm|km|cum|cu\.?\s?m|sqm|sq\.?\s?m|m2|m3|m²|m³|mm2|mm3|mm²|mm³|%|nos?\.?|kg|mt|t|ha|rmt?)"
+DECORATED_NUM_RE = re.compile(r"(?i)^\s*(?P<cur>rs\.?|inr|₹)?\s*(?P<neg>-)?\s*(?:" + _NUM_BODY + r")\s*(?P<unit>"
+                              + _UNIT + r")?\s*$")
+
+
+def parse_number(v: Any, decorated_only: bool = False) -> float | None:
+    """A float from a number or from a number typed as text (see DECORATED_NUM_RE); None otherwise.
+
+    decorated_only: a plain '123.45' string returns None — only text with a currency prefix, a unit, digit
+    grouping or a decimal comma is converted (what norm_value needs, so plain numeric text keeps its form).
+    """
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return None if isinstance(v, float) and (math.isnan(v) or math.isinf(v)) else float(v)
+    if not isinstance(v, str):
+        return None
+    m = DECORATED_NUM_RE.match(v)
+    if not m:
+        return None
+    if decorated_only and m.group("plain") and not (m.group("cur") or m.group("unit")):
+        return None
+    if m.group("dc"):
+        body = m.group("dc").replace(",", ".")
+    else:
+        body = (m.group("ind") or m.group("wes") or m.group("plain")).replace(",", "")
+    x = float(body)
+    return -x if m.group("neg") else x
+
+
 def norm_value(v: Any) -> str | None:
     if v is None:
         return None
@@ -106,6 +143,9 @@ def norm_value(v: Any) -> str | None:
     s = norm_text(v)
     if not s:
         return None
+    x = parse_number(s, decorated_only=True)
+    if x is not None:
+        return norm_number(x)
     t = norm_tcs(s)
     return t if t else s
 
@@ -156,3 +196,80 @@ def norm_structure_type(v: Any) -> str | None:
 
 def family_of(entity_type: str) -> str:
     return FAMILY.get(entity_type, entity_type)
+
+
+# ---- patterns every reader and check shares ------------------------------------------------------------
+# The only place chainage, number and date patterns are written. Checks build their row patterns from these
+# fragments instead of keeping their own: a private copy is how R-09 came to read '136+320' and nothing else
+# (the A2 format mutation X10), while parse_chainage beside it read every form.
+#
+# Chainage fragments capture exactly two groups (km, metres), so a row pattern built from them keeps its
+# group numbers. Which fragment to use depends on how much the context already proves:
+#   CH_TEXT   free running text: '136+320' only — a dotted '136.320' is indistinguishable from a decimal
+#   CH_ROW    a chainage column / a labelled chainage (row start, 'Ch.', '(CH. …)'): also 'Ch.136/320',
+#             '136/320', '136.320', 'Km 136.320' — every form parse_chainage accepts
+#   CH_DEC    a station with decimal metres, '138+398.74' (drawing HIPs, Schedule D)
+#   CH_LABELLED  'km 136.320' / 'Ch. 136+320' where the label is required (from–to ranges in prose)
+#   CH_BAND   the profile band of a drawing, '136 320' or '136+320', a whole token
+CH_TEXT = r"(\d{3})\s*\+\s*(\d{3})"
+CH_ROW = r"(?:(?:Ch|CH|ch|Km|KM|km)\.?\s*)?(\d{3})\s*[+/.]\s*(\d{3})"
+CH_DEC = r"(\d{1,3})\s*\+\s*(\d{1,3}(?:\.\d+)?)"
+CH_DEC3 = r"(\d{3})\s*\+\s*(\d{3}(?:\.\d+)?)"
+CH_LABELLED = r"(?:km|ch)\.?\s*(\d{1,3})\s*[.+/]\s*(\d{3})"
+CH_BAND = r"(\d{3})[+ ](\d{3})"
+CH_TOKEN = r"\d{1,3}\+\d{3}(?:\.\d+)?"          # one chainage token, no groups (table cells, interval lines)
+
+
+def nc(fragment: str) -> str:
+    """The same fragment with its groups made non-capturing (for findall / for a row pattern's tail)."""
+    return re.sub(r"\((?!\?)", "(?:", fragment)
+
+
+def ch_metres(km: str, m: str) -> int:
+    """Whole metres from the two groups of a chainage fragment."""
+    return int(km) * 1000 + int(float(m))
+
+
+def ch_decimal(km: str, m: str) -> float:
+    return int(km) * 1000 + float(m)
+
+
+# Numbers in running text and in cells
+NUM = r"[-+]?\d+(?:\.\d+)?"                     # a plain decimal (search after commas are removed)
+NUM_GROUPED = r"\d[\d,]*(?:\.\d+)?"             # with digit grouping, as printed: '2,35,65,25,539.00'
+NUM_GROUPED_RE = re.compile(r"^[-+]?" + NUM_GROUPED + r"$")
+_FIRST_NUM_RE = re.compile(NUM)
+CURRENCY_RE = re.compile(r"^(?:Rs\.?|INR|₹)\s*", re.I)
+
+
+def first_number(v: Any) -> float | None:
+    """The first number in a string, digit grouping ignored ('R = 1,000.000 m' → 1000.0)."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    m = _FIRST_NUM_RE.search(str(v if v is not None else "").replace(",", ""))
+    return float(m.group(0)) if m else None
+
+
+def first_number_text(v: Any) -> str | None:
+    """As first_number, but the number as printed (decimals kept: '55.000')."""
+    m = _FIRST_NUM_RE.search(str(v if v is not None else "").replace(",", ""))
+    return m.group(0) if m else None
+
+
+def leading_number_text(v: Any) -> str | None:
+    """A number at the very start of a string, grouping ignored ('100 KM/H' → '100')."""
+    m = re.match(NUM, str(v if v is not None else "").strip().replace(",", ""))
+    return m.group(0) if m else None
+
+
+# Dates as the DPRs print them
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December")
+MONTH_ALT = "|".join(MONTHS)
+DATE_DMY = r"(\d{1,2})-(\d{1,2})-(\d{4})"                       # 12-04-2025 (three groups)
+DATE_ORDINAL = r"(\d{1,2})(?:st|nd|rd|th)?\s+(" + MONTH_ALT + r")\s+(\d{4})"   # 12th April 2025 (three groups)
+
+
+def grouped_number(s: str) -> float:
+    """A number printed with digit grouping, as a regex built on NUM_GROUPED matched it: '2,35,65,539' → 235655539."""
+    return float(str(s).replace(",", ""))

@@ -14,6 +14,7 @@ import re
 import statistics
 from collections import defaultdict
 
+from app.model.normalise import NUM, first_number
 from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation, ev
 from app.rules import geometric as G
@@ -23,7 +24,7 @@ from app.validate.drawings import _hips, ch_dec
 
 RESIDUAL_LIMIT_MM = 5.0      # FRL is printed to the millimetre; 5 mm allows rounding at both ends
 GRADE_TOL = 5e-5             # grades are printed to 5 decimals, elevations to the millimetre
-NUM_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
+NUM_RE = re.compile(NUM)
 STATED_K = {"SSD": "minimum_k_for_stopping_sight_distance",
             # the report's 'passing' column holds the intermediate sight distance K (135 at 100 km/h)
             "ISD": "minimum_k_for_passing_sight_distance",
@@ -31,8 +32,7 @@ STATED_K = {"SSD": "minimum_k_for_stopping_sight_distance",
 
 
 def _num(v) -> float | None:
-    m = NUM_RE.search(str(v if v is not None else "").replace(",", ""))
-    return float(m.group(0)) if m else None
+    return first_number(v)
 
 
 def _fmt_ch(m: float) -> str:

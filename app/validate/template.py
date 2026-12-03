@@ -22,11 +22,12 @@ from collections import Counter
 
 from app import config
 from app.drawings.load import DRAWING_ROLES
+from app.model.normalise import CH_LABELLED
 from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, Observation
 
 PLACEHOLDER = re.compile(r"\[\s*[A-Za-z][A-Za-z ]*(?:/[A-Za-z ]+)+\s*\]|\[\s*\]|\bX{3,}\b|<\s*insert[^>]*>", re.I)
-RANGE = re.compile(r"(?i)\b(?:km|ch)\.?\s*(\d{1,3})\s*[.+]\s*(\d{3})\b\s*(?:to|-|–)\s*(?:km|ch)?\.?\s*(\d{1,3})\s*[.+]\s*(\d{3})\b")
+RANGE = re.compile(r"(?i)\b" + CH_LABELLED + r"\b\s*(?:to|-|–)\s*(?:km|ch)?\.?\s*(\d{1,3})\s*[.+/]\s*(\d{3})\b")
 STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Haryana",
           "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Manipur", "Meghalaya",
           "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana",

@@ -22,13 +22,14 @@ from pathlib import Path
 
 from app import config
 from app.model.datum import DatumMap, DatumUnknown
+from app.model.normalise import CH_DEC3, NUM_GROUPED, grouped_number
 from app.observe import guidance as G
 from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation, ev
 from app.validate.data import doc_labels
 from app.validate.drawings import _hips, ch_dec, num
 
-CH_PAIR = re.compile(r"\b(\d{3})\s*\+\s*(\d{3}(?:\.\d+)?)\b")
+CH_PAIR = re.compile(r"\b" + CH_DEC3 + r"\b")
 SPEED = re.compile(r"\b(\d{2,3})\s*km\s*/?\s*p?h\b", re.I)
 SP_CODE = re.compile(r"IRC\s*:?\s*SP\s*:?\s*(\d{2,3})\s*[-–]?\s*((?:19|20)\d{2})?", re.I)
 DEFINES_MANUAL = re.compile(r"refer+ed\s+to\s+(?:herein\s+)?as\s+(?:the\s+)?[“\"‘']?\s*manuals?\b", re.I)
@@ -253,9 +254,10 @@ def design_speed_statements(con, case_id: str, secs: list[dict], cs: list[dict])
                             key="few")]
     lo, hi = config.PROJECT_EXTENT_DESIGN
     total = hi - lo
-    tot = next((re.search(r"Total Length \(m\)\s*([\d,]+)", p["text"] or "") for p in _pages(con, case_id, "SCHEDULE_D")
-                if re.search(r"Total Length \(m\)\s*([\d,]+)", p["text"] or "")), None)
-    printed = float(tot.group(1).replace(",", "")) if tot else None
+    tot_re = re.compile(r"Total Length \(m\)\s*(" + NUM_GROUPED + ")")
+    tot = next((tot_re.search(p["text"] or "") for p in _pages(con, case_id, "SCHEDULE_D")
+                if tot_re.search(p["text"] or "")), None)
+    printed = grouped_number(tot.group(1)) if tot else None
     computed = sum(s["to"] - s["frm"] for s in secs)
     share = computed / total
     few = next((f for f in found if "few sections" in f["label"]), None)

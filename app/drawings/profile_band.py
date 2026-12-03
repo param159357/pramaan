@@ -27,8 +27,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.drawings.vector import Bbox, Span, open_doc, spans
+from app.model.normalise import CH_BAND, ch_metres
 
-CH_RE = re.compile(r"^(\d{3})[+ ](\d{3})$")
+CH_RE = re.compile(r"^" + CH_BAND + r"$")
 LV_RE = re.compile(r"^\d{2,3}\.\d{2,3}$")
 COL_BIN = 8          # pt; x bin for column clustering (§5.4)
 ROW_TOL = 6          # pt; a level belongs to the chainage row within this y distance
@@ -108,7 +109,7 @@ class Harvest:
 
 def _to_m(ch: str) -> int:
     m = CH_RE.match(ch)
-    return int(m.group(1)) * 1000 + int(m.group(2))
+    return ch_metres(m.group(1), m.group(2))
 
 
 def _roughness(vals: list[float]) -> float:

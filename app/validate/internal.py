@@ -21,15 +21,16 @@ import itertools
 import re
 from decimal import Decimal
 
+from app.model.normalise import CH_ROW, DATE_DMY, DATE_ORDINAL, MONTHS
 from app.observe import guidance as G
 from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation
-from app.validate.consistency import CH, _docs, _pages, cell_ev, ch, col_letter, flat, fmt, page_ev, quote, workbook
+from app.validate.consistency import _docs, _pages, cell_ev, ch, col_letter, flat, fmt, page_ev, quote, workbook
 
+# every chainage this module reads sits in a table row after its serial number: the row fragment
+CH = CH_ROW
 TOC_RE = re.compile(r"\.{6,}")
 CAPTION_RE = re.compile(r"\bTable\s+(\d{1,2}-\d{1,2})\b")
-MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-          "November", "December")
 
 
 def caption_at(pages: list[dict], idx: int, pos: int) -> str | None:
@@ -454,17 +455,33 @@ def i09(con, case_id: str) -> list[Observation]:
 # ---- I-10  Span arithmetic ----------------------------------------------------------------------------
 
 # 'Sr  chainage  N x span  total' on ONE line: the row that was wrong had span and total on the same line (FN-3)
-SPAN_ROW = re.compile(r"(?m)^[ \t]*(\d{1,3})[ \t]+(\d{3})[ \t]*\+[ \t]*(\d{3})[ \t]+(\d{1,2})[ \t]*[xX×][ \t]*"
+SPAN_ROW = re.compile(r"(?m)^[ \t]*(\d{1,3})[ \t]+" + CH.replace(r"\s*", r"[ \t]*") + r"[ \t]+(\d{1,2})[ \t]*[xX×][ \t]*"
                       r"(\d{1,3}\.\d{1,3})[ \t]+(\d{1,4}\.\d{1,3})(?![\d.])")
 
 
-def span_tables(text: str) -> list[re.Match]:
-    """Span rows of tables whose third figure is a total length (not a deck width or a vertical clearance)."""
+# a figure whose decimals wrapped onto the next line of a narrow cell: '151.' then '50' alone on the next line
+WRAPPED_DECIMALS = re.compile(r"(?m)(\b\d{1,4}\.)(?=[ \t]|$)([^\n]*)\n[ \t]*(\d{1,3})[ \t]*$")
+
+
+def unwrap_cells(text: str) -> str:
+    """'… 151. Viaduct …\\n50' → '… 151.50 Viaduct …': the cell's figure put back on its row's line."""
+    return WRAPPED_DECIMALS.sub(lambda m: m.group(1) + m.group(3) + m.group(2), text)
+
+
+def span_tables(text: str, continued: bool = False) -> list[re.Match]:
+    """Span rows of tables whose third figure is a total length (not a deck width or a vertical clearance).
+
+    continued: the previous page of the same document ended in such a table, so rows at the top of this page
+    with no header of their own are its continuation (a row pushed over the page break, header not repeated).
+    """
+    text = unwrap_cells(text)
     ms = list(SPAN_ROW.finditer(text))
     if not ms:
         return []
     hdr = text[max(0, ms[0].start() - 600): ms[0].start()]
-    if "Total" not in hdr or re.search(r"(?i)clearance|deck width", hdr):
+    if re.search(r"(?i)clearance|deck width", hdr):
+        return []
+    if "Total" not in hdr and not (continued and not re.search(r"(?i)\bchainage\b|\bsr\.?\s*no", hdr)):
         return []
     return ms
 
@@ -478,8 +495,12 @@ def span_ok(n: int, span: str, total: str) -> tuple[bool, Decimal]:
 def i10(con, case_id: str) -> list[Observation]:
     rows, bad = 0, []
     for role in ("SCHEDULE_B", "DPR", "PATSC"):
+        last_table: dict[str, int] = {}                  # doc → last page that held a span table
         for p in _pages(con, case_id, role):
-            for m in span_tables(p["text"] or ""):
+            found = span_tables(p["text"] or "", continued=last_table.get(p["doc_id"]) == p["page_no"] - 1)
+            if found:
+                last_table[p["doc_id"]] = p["page_no"]
+            for m in found:
                 rows += 1
                 ok, prod = span_ok(int(m.group(4)), m.group(5), m.group(6))
                 if not ok:
@@ -711,8 +732,7 @@ def i18(con, case_id: str) -> list[Observation]:
 
 # ---- I-19  One survey, two dates --------------------------------------------------------------------------
 
-DATE_TXT = re.compile(r"(?is)axle load survey.{0,400}?\bon\s+(\d{1,2})(?:st|nd|rd|th)?\s+(" + "|".join(MONTHS)
-                      + r")\s+(20\d\d)")
+DATE_TXT = re.compile(r"(?is)axle load survey.{0,400}?\bon\s+" + DATE_ORDINAL)
 DATE_SHEET = re.compile(r"AXLE LOAD SURVEY\s*\n?\s*Date\s*:\s*([0-9./&\- ]+?)\s+Road", re.I)
 
 
@@ -721,7 +741,7 @@ def sheet_days_cover(sheet_dates: dict, text_dates: list[str]) -> str | None:
     report texts give is one of its days; otherwise None (then the innocent explanation is not offered)."""
     if len(sheet_dates) != 1:
         return None
-    days = [(int(d), int(m), y) for d, m, y in re.findall(r"(\d{1,2})-(\d{1,2})-(\d{4})", next(iter(sheet_dates)))]
+    days = [(int(d), int(m), y) for d, m, y in re.findall(DATE_DMY, next(iter(sheet_dates)))]
     if len(days) < 2 or len({(m, y) for _, m, y in days}) != 1:
         return None
     named = {f"{d} {MONTHS[m - 1]} {y}" for d, m, y in days}

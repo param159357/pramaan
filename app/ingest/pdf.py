@@ -21,12 +21,12 @@ import pdfplumber
 from app.ingest import progress
 
 from app.ingest.workbook import TOTAL_RE, Cell, Record, Table
-from app.model.normalise import norm_text
+from app.model.normalise import CH_TOKEN, CURRENCY_RE, NUM_GROUPED, NUM_GROUPED_RE, norm_text
 
-NUM_RE = re.compile(r"^[-+]?\d[\d,]*(?:\.\d+)?$")
-CH_TOKEN_RE = re.compile(r"^\d{1,3}\+\d{3}(?:\.\d+)?$")
+NUM_RE = NUM_GROUPED_RE
+CH_TOKEN_RE = re.compile(r"^" + CH_TOKEN + r"$")
 INTERVAL_LINE_RE = re.compile(
-    r"^\s*(\d{1,3})\s+(\d{1,3}\+\d{3}(?:\.\d+)?)\s+(\d{1,3}\+\d{3}(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)\s+(.+?)\s*$")
+    r"^\s*(\d{1,3})\s+(" + CH_TOKEN + r")\s+(" + CH_TOKEN + r")\s+(" + NUM_GROUPED + r")\s+(.+?)\s*$")
 MAX_HEADER_ROWS = 6
 MIN_SCANNED_CHARS = 50
 
@@ -52,7 +52,6 @@ def is_numeric_token(s: str) -> bool:
     return bool(NUM_RE.match(s) or CH_TOKEN_RE.match(s))
 
 
-CURRENCY_RE = re.compile(r"^(?:Rs\.?|INR|₹)\s*", re.I)
 
 
 def to_number(v: Any) -> float | None:

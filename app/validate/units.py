@@ -19,6 +19,7 @@ from __future__ import annotations
 import math
 import re
 
+from app.model.normalise import NUM_GROUPED, grouped_number
 from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, Observation
 
@@ -49,7 +50,7 @@ NOT_GEOMETRY = re.compile(r"(?i)traffic|pcu|vehicle|discharge|runoff|cumec|v/c|c
 LEN = {"mm": 1, "cm": 1, "m": 1, "km": 1}
 UNIT_TOKEN = (r"(?:k?N|kg|[kMG]?Pa|Mpa|mm|cm|km|m)(?:\s*(?:\^?\s*[234]|[²³⁴]))?"
               r"(?:\s*/\s*(?:mm|cm|m)(?:\s*(?:\^?\s*[234]|[²³⁴]))?)?")
-NUM = r"\d[\d,]*(?:\.\d+)?"
+NUM = NUM_GROUPED
 # "<name> … <value> <unit>" at the end of the line, or "<name>, <unit> <value>" / "<name> (<unit>) <value>"
 ROW_TAIL = re.compile(rf"(?P<val>{NUM})\s+(?P<unit>{UNIT_TOKEN})\s*$")
 ROW_LEAD = re.compile(rf"[,(]\s*(?P<unit>{UNIT_TOKEN})\s*\)?\s+(?P<val>{NUM})\s*$")
@@ -148,7 +149,7 @@ def run(con, case_id: str) -> list[Observation]:
             it["pages"].append(p["page_no"])
             if it["recomputed"] is None:
                 try:
-                    it["recomputed"] = recompute(r["quantity"], float(r["value"].replace(",", "")), p["text"], r["name"])
+                    it["recomputed"] = recompute(r["quantity"], grouped_number(r["value"]), p["text"], r["name"])
                 except ValueError:
                     pass
     out = []

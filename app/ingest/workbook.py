@@ -17,7 +17,7 @@ from typing import Any, Iterator
 import openpyxl
 from openpyxl.utils import get_column_letter
 
-from app.model.normalise import is_error, norm_text, slug
+from app.model.normalise import is_error, norm_text, parse_number, slug
 
 # Controlled vocabulary for header detection. Word-bounded so 'to' never matches 'total'.
 HEADER_VOCAB = [re.compile(p, re.I) for p in (
@@ -138,6 +138,11 @@ def read_rows(ws) -> dict[int, dict[int, Any]]:
 
 def _is_num(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _is_typed_num(v: Any) -> bool:
+    """A numeric cell, or a text cell holding one number with grouping / currency / unit ('13,14,636.22')."""
+    return _is_num(v) or parse_number(v, decorated_only=True) is not None
 
 
 def _vocab_hits(s: str) -> int:
@@ -289,7 +294,7 @@ def _harvest_side(r: int, side: dict[int, Any]) -> list[SideItem]:
         c = cols[k]
         v = side[c]
         if isinstance(v, str) and not is_error(v) and k + 1 < len(cols) and cols[k + 1] - c <= 2 \
-                and _is_num(side[cols[k + 1]]):
+                and _is_typed_num(side[cols[k + 1]]):
             vc = cols[k + 1]
             unit = None
             if k + 2 < len(cols) and cols[k + 2] - vc <= 2 and isinstance(side[cols[k + 2]], str):
