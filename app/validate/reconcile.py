@@ -101,6 +101,7 @@ def entity_sweep(con, case_id: str) -> list[Observation]:
 
 def _norm_desc(s: str) -> str:
     s = re.sub(r"(?i)^sub\s*estimate\s*no\.?\s*\w+\s*:\s*", "", s or "")
+    s = re.sub(r"(?<=[A-Za-z])-(?=[A-Za-z])", " ", s)      # 'Multi-Lane' and 'Multi Lane' are the same words
     return re.sub(r"\s+", " ", s).strip().lower()
 
 

@@ -27,7 +27,10 @@
 #   select       optional regex on the title, to pick the right observation(s)
 #   min_count    how many selected observations must have `status` (default 1)
 #   all_status   every selected observation must have `status`
+#   pinned       optional: what the probe verifies, shown by the gate, where a recount differs from the plan
 #   require      regexes over title + summary + detail; every one must match (the expected figures)
+#                A PASS entry must pin at least one count here (a regex with a digit in it): a pass that
+#                does not say how many items it checked could be a pass over none, and the gate fails it.
 # An entry with no probe has no check in the code and reports NOT_IMPLEMENTED — never PASS.
 
 checks:
@@ -434,21 +437,24 @@ checks:
   kind: PASS
   check: "PATSC cost slides vs RECAP"
   expected: "all 17 line items + total exact"
+  pinned: "all 17 sub-estimates + Total Civil Cost, within 37 aligned lines; totals 790.08 / 1,252.58 Cr"
+  note: "Recounted 03 Dec 2026 from the observation's own rows: 37 aligned lines = the 17 sub-estimates (No. 7 is not used) + Total Civil Cost + 19 lines from labour cess to Total Project Cost. Until 03 Dec the aligner missed sub-estimate 16 ('Multi Lane Free Flow Tolling System' vs PATSC 'Multi-Lane Free Flow Toll Collection System', a hyphen) and compared 36; both print 15.00 Cr. The probe pins 37 lines, sub-estimate 16 and both totals."
   probe:
     code_check: P-08
     status: pass
     all_status: true
-    require: ['PATSC', 'RECAP', 'all \d+ aligned cost lines agree']
+    require: ['PATSC', 'RECAP', 'all 37 aligned cost lines agree', 'Multi Lane Free Flow Tolling System[^"]*", "b": "Multi-Lane Free Flow Toll Collection System", "a_cr": 15\.0, "b_cr": 15\.0', 'Total Civil Cost:", "b": "Total Civil Cost:", "a_cr": 790\.08, "b_cr": 790\.08', '"a_cr": 1252\.58, "b_cr": 1252\.58']
 - id: P-09
   kind: PASS
   check: "Quantity × rate = amount"
   expected: "128 rows, zero errors"
-  note: "the code reads every abstract-shaped sheet (18) and finds 150 rows with quantity, rate and amount all numeric (19 of them priced at zero). 128 is the Phase 0 count on an unknown basis; the probe requires zero errors, not the row count."
+  pinned: "150 rows in 17 sheets (recounted), zero errors"
+  note: "Recounted 03 Dec 2026 straight from the workbook with openpyxl, outside the reader: every sheet named Abs*/ABS* with a Quantity / Rate / Amount header, rows with all three numeric, column-numbering rows (1 | 2 | 3 …) skipped — 150 rows in 17 sheets (Abs-SR(Wid), the sheet from another project, has none), the same per-sheet counts the check reports. 128 is the Phase 0 count on an unknown basis and is not reproducible. The probe pins 150 rows and 17 sheets."
   probe:
     code_check: P-09
     status: pass
     all_status: true
-    require: ['zero errors']
+    require: ['on all 150 priced abstract rows', 'zero errors', '\(17 sheets\)']
 - id: P-10
   kind: PASS
   check: "Signage subtotals"
@@ -482,11 +488,13 @@ checks:
   kind: PASS
   check: "Interval contiguity"
   expected: "0 gaps / 0 overlaps in three independent schedules"
+  note: "The three: Schedule B §TCS table and the issued TCS Schedule (126 segments each, 116+670 → 172+900) and the Cost Estimate's TCS table (53 segments, 136+100 → 170+823). The probe pins each count."
   probe:
     code_check: P-13
     status: pass
     all_status: true
     min_count: 3
+    require: ['(?s)126 segments, 116\+670 → 172\+900: 0 gaps, 0 overlaps.*126 segments, 116\+670 → 172\+900: 0 gaps, 0 overlaps', '53 segments, 136\+100 → 170\+823: 0 gaps, 0 overlaps']
 - id: T-08
   kind: PASS
   check: "Curve improvement vs deviation schedule"

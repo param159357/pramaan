@@ -3,7 +3,8 @@
   gate             docs/EXPECTED.yaml holds the 47 checks of build plan §6. Each entry either carries
                    a `probe` (which code check answers it and what its observation must say) or it
                    does not, and then it is NOT_IMPLEMENTED. A probe never defaults to PASS: the
-                   observation must exist, have the expected status, and contain every expected figure.
+                   observation must exist, have the expected status, and contain every expected figure;
+                   a PASS entry must pin at least one count (a pass over nothing is not a pass).
   report           every observation of a case as JSON, with doc ids shown as filenames and the
                    case id normalised out, so two runs can be diffed.
   export-findings  one CSV row per finding with its first cited location; verdict/reason left blank.
@@ -46,10 +47,15 @@ def _short(s: str, n: int = 70) -> str:
 
 
 def evaluate(con: sqlite3.Connection, case_id: str, spec: dict) -> GateResult:
-    kind, expected = spec["kind"], str(spec["expected"])
+    # `pinned`: what the probe actually verifies, where it was recounted and differs from the plan's wording
+    kind, expected = spec["kind"], str(spec.get("pinned") or spec["expected"])
     probe = spec.get("probe")
     if not probe:
         return GateResult(spec["id"], kind, expected, "no check in code", NOT_IMPLEMENTED)
+    if kind == "PASS" and not any(re.search(r"\d", r) for r in probe.get("require", [])):
+        # a pass that does not say how many items it checked could be a pass over none
+        return GateResult(spec["id"], kind, expected, "probe pins no count: a PASS must require how many items "
+                          "were checked", FAIL)
     codes = probe["code_check"]
     codes = [codes] if isinstance(codes, str) else list(codes)
     q = ",".join("?" * len(codes))
