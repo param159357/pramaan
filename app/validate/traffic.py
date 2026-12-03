@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from app.observe import priority as P
-from app.observe.observation import FINDING, PASS, Observation
+from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation
 
 GROWTH_RE = re.compile(r"(?i)growth\s+rate|traffic\s+growth|elasticity|regression\s+of\s+vehicles|"
                        r"traffic\s+(?:volume\s+)?forecast")
@@ -88,12 +88,14 @@ def run(con, case_id: str) -> list[Observation]:
         "SELECT p.doc_id, p.page_no, p.kind, p.text, COALESCE(d.role_label, d.filename) doc FROM pages p"
         " JOIN documents d ON d.doc_id=p.doc_id WHERE d.case_id=? ORDER BY d.filename, p.page_no", (case_id,))]
     out = []
+    n_derivations = 0                  # growth-rate sentences that name a state: what a pass is a pass over
     for p in pages:
         text = p["text"] or ""
         for m in STATE_RE.finditer(text):
             a, b, sent = _sentence(text, m.start(), m.end())
             if not GROWTH_RE.search(sent) or TOC_RE.search(sent):
                 continue
+            n_derivations += 1
             follow = text[a:b + 400]
             rm = RATE_RE.search(follow)
             rate = rm.group(1) if rm else None
@@ -146,9 +148,16 @@ def run(con, case_id: str) -> list[Observation]:
                                note="growth rate derived from this state's vehicles", confidence=1.0)]
                          + [dict(doc_id=u["doc_id"], doc=u["doc"], page_no=u["page"], value=f"{rate}%",
                                  note="growth rate used", confidence=1.0) for u in uses[:8]]))
-    if not out and pages:
+    if not out and not n_derivations:
+        out.append(Observation(check_id="T-10", family="technical", status=UNEVALUABLE,
+                               title="Traffic growth-rate derivation not checked: no sentence deriving a growth rate "
+                                     "from a state's data was found",
+                               summary="T-10 needs the growth-rate derivation in the traffic report or the DPR.",
+                               method="pattern", key="pass"))
+    elif not out:
         out.append(Observation(check_id="T-10", family="technical", status=PASS,
-                               title="No traffic growth rate derived from another state's data",
+                               title=f"No traffic growth rate derived from another state's data "
+                                     f"({n_derivations} derivation{'s' if n_derivations > 1 else ''} read)",
                                summary="Every growth-rate derivation found names the project's own state or none.",
                                method="pattern", key="pass"))
     return out

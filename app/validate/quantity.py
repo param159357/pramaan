@@ -124,6 +124,13 @@ def r13(q: QuantityResult) -> list[Observation]:
 def i15(q: QuantityResult) -> list[Observation]:
     by_code = q.lengths_by_code()
     multi = {c: v for c, v in by_code.items() if len(v) > 1}
+    # a code measured in one item only cannot disagree with itself: a pass needs codes measured in two or more
+    repeated = sum(1 for v in by_code.values() if sum(len(i) for i in v.values()) > 1)
+    if not multi and not repeated:
+        return [Observation(check_id="I-15", family="internal", status=UNEVALUABLE, key="i15",
+                            title=f"{MES_SHEET}: TCS lengths across BOQ items not compared — no TCS code with a "
+                                  f"length was read in two or more items",
+                            summary=f"{len(by_code)} code(s) read with a length.")]
     if not multi:
         return [Observation(check_id="I-15", family="internal", status=PASS,
                             title=f"{MES_SHEET} measures each TCS code at one length in every BOQ item",
@@ -220,7 +227,9 @@ def p15(q: QuantityResult, con, case_id: str) -> list[Observation]:
         it = mes.get(no)
         say = it.attrs.get("say") if it else None
         aq = ab.num("quantity")
-        if say is None or aq is None or abs(float(say["value_norm"]) - aq) > QTY_TOL:
+        if aq is None:
+            continue                    # the abstract's quantity was not read: nothing to compare, not a mismatch
+        if say is None or abs(float(say["value_norm"]) - aq) > QTY_TOL:
             bad_say.append((no, say, ab))
         ra = q.rates.get(ab.reference or "")
         if ra is None:
@@ -300,7 +309,8 @@ def _earthwork_totals(con, case_id: str) -> dict[str, list[dict]]:
         a["doc"] = labels.get(a["doc_id"], a["doc_id"])
         recs[a["record_id"]][a["attribute"]] = a
     out: dict[str, list[dict]] = defaultdict(list)
-    for r in sorted(recs.values(), key=lambda r: r["value"]["row_no"]):
+    # a side-block record whose value cell was not read (only its label) has nothing to reconcile
+    for r in sorted((r for r in recs.values() if "value" in r), key=lambda r: r["value"]["row_no"]):
         lab = (r.get("label") or {}).get("value_norm") or ""
         kind = "cut" if re.search(r"(?i)\bcut\b", lab) else "fill" if re.search(r"(?i)\bfill\b", lab) else None
         if kind and r.get("value"):
@@ -353,7 +363,7 @@ def i01(con, case_id: str) -> list[Observation]:
         for attrs in by_rec.values():
             hit = next((k for k, a in attrs.items() if k != "boq_item" and a["value_norm"] is not None
                         and _close(a["value_norm"], value)), None)
-            if not hit:
+            if not hit or "boq_item" not in attrs:
                 continue
             item = int(float(attrs["boq_item"]["value_norm"]))
             q = attrs.get("quantity")

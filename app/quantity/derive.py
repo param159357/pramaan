@@ -156,7 +156,10 @@ def load_measurement(con, case_id: str, sheet: str = MES_SHEET) -> list[Item]:
         if t == "MEASURE_INPUT":
             it.inputs.append(attrs)
             continue
-        bi = int(_f(attrs["block"]))
+        bi = _f(attrs.get("block"))
+        if bi is None:                  # a row whose block label was not read belongs to no block
+            continue
+        bi = int(bi)
         blk = next((b for b in it.blocks if b.index == bi), None)
         if blk is None:
             blk = Block(no, bi, attrs["block"].get("value_raw"),

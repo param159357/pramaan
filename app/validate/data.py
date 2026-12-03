@@ -68,6 +68,8 @@ def tables(con: sqlite3.Connection, case_id: str, entity_types: set[str] | None 
         a = dict(a)
         a["doc"] = labels.get(a["doc_id"], a["doc_id"])
         t = a["table_id"]
+        if t is None:                    # an assertion read outside any table has no row to belong to
+            continue
         docs[t] = a["doc_id"]
         row = by_table[t].get(a["record_id"])
         if row is None:
@@ -83,3 +85,22 @@ def tables(con: sqlite3.Connection, case_id: str, entity_types: set[str] | None 
         out.append(TableData(t, docs[t], labels.get(docs[t], docs[t]), where, headers,
                              sorted(rows.values(), key=lambda r: r.row_no)))
     return sorted(out, key=lambda t: (t.doc, t.table_id))
+
+
+def curve_report_gap(con: sqlite3.Connection, case_id: str) -> str | None:
+    """Why the Curve Report's horizontal curves are missing, if they are; None when they were read.
+
+    A check that needs the curves must say which of the two it is: the workbook is not in the case, or it is
+    loaded but its curve table was not recognised (a renamed column header). 'No Curve Report loaded' when the
+    workbook is sitting in the case is a false statement, and silence is worse.
+    """
+    doc = con.execute("SELECT COALESCE(role_label, filename) FROM documents WHERE case_id=? AND role='CURVE_REPORT'"
+                      " AND status='loaded'", (case_id,)).fetchone()
+    if not doc:
+        return "no Curve Report loaded"
+    n = con.execute("SELECT COUNT(DISTINCT record_id) FROM assertions WHERE case_id=? AND entity_type='HORIZONTAL_CURVE'"
+                    " AND attribute='radius'", (case_id,)).fetchone()[0]
+    if n:
+        return None
+    return (f"{doc[0]} is loaded, but no horizontal curve with a radius was read from it — the 'HCR Data' column "
+            f"headers were not recognised")

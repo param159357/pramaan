@@ -19,7 +19,7 @@ from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation, ev
 from app.rules import geometric as G
 from app.rules import irc
-from app.validate.data import doc_labels
+from app.validate.data import curve_report_gap, doc_labels
 from app.validate.drawings import _hips, ch_dec
 
 RESIDUAL_LIMIT_MM = 5.0      # FRL is printed to the millimetre; 5 mm allows rounding at both ends
@@ -59,6 +59,8 @@ def load_pvis(con, case_id: str, labels: dict) -> list[G.PVI]:
             continue
         g = lambda k: _num(at[k]["value_raw"]) if k in at else None     # noqa: E731
         length = g("profile_curve_length") or g("profile_curve_length_m") or 0.0
+        if length and (g("grade_in") is None or g("grade_out") is None):
+            continue                    # a vertical curve needs both grades; the end PVIs (no curve) carry one
         typ = at["profile_curve_type"]["value_raw"] if "profile_curve_type" in at else None
         stated = {s: _num(at[c]["value_raw"]) for s, c in STATED_K.items() if c in at}
         pvis.append(G.PVI(st, z, g("grade_in"), g("grade_out"), typ, length, g("k_value"),
@@ -181,8 +183,13 @@ def vertical_rules(case_id: str, pvis: list[G.PVI]) -> tuple[list[Observation], 
         steep = [g for g in grades if abs(g[2]) > irc.GRADE_LIMITING + 1e-9]
         ruling = [g for g in grades if irc.GRADE_RULING < abs(g[2]) <= irc.GRADE_LIMITING + 1e-9]
         rrows = [dict(frm=_fmt_ch(a), to=_fmt_ch(b), grade_pct=round(g * 100, 3)) for a, b, g in ruling]
-        steepest = max(grades, key=lambda g: abs(g[2]))
-        if not steep:
+        steepest = max(grades, key=lambda g: abs(g[2])) if grades else None
+        if not grades:
+            out.append(Observation(
+                check_id="P-14", family="technical", status=UNEVALUABLE, datum="DESIGN", key="gradient",
+                title="Gradients not checked against the limiting gradient: no grade between PVIs was read",
+                summary=f"{len(gc)} PVI interval(s) found, none with a grade."))
+        elif not steep:
             out.append(Observation(
                 check_id="P-14", family="technical", status=PASS,
                 title=f"Gradients: all {len(grades)} within the limiting gradient of 3.3 %",
@@ -206,12 +213,18 @@ def horizontal_rules(con, case_id: str, labels: dict) -> tuple[list[Observation]
     curves = []
     for key, at in _entities(con, case_id, "HORIZONTAL_CURVE", labels).items():
         r, v = (_num(at[k]["value_raw"]) if k in at else None for k in ("radius", "design_speed"))
-        if r is None or v is None:
+        if r is None or v is None or "pi_station" not in at:
             continue
         curves.append(dict(pi=at["pi_station"]["value_raw"], radius=r, speed=int(v),
                            stated_min=_num(at["minimum_radius"]["value_raw"]) if "minimum_radius" in at else None,
                            ref=at))
     if not curves:
+        gap = curve_report_gap(con, case_id)
+        if gap and gap != "no Curve Report loaded":      # loaded but unread: say so, never drop P-02 silently
+            return [Observation(check_id="P-02", family="technical", status=UNEVALUABLE,
+                                title=f"Horizontal curves not checked against R_min: {gap}",
+                                summary="P-02 needs each curve's radius and design speed from 'HCR Data'.",
+                                key="r")], []
         return [], []
     rs = sorted(G.r_checks(curves), key=lambda c: ch_dec(c["pi"]))
     bad = [c for c in rs if not c["ok"]]
@@ -255,10 +268,12 @@ def rule_self_validation(ks: list[dict], rs: list[dict]) -> list[Observation]:
     out = []
     if not diffs:
         agree_r = nr - len(own)
+        r_part = (f"R_min {agree_r}/{agree_r}" + (f" ({len(own)} stated for another speed)" if own else "")
+                  if nr else "R_min not checked (no Curve Report radius read)")
+        k_part = f"K_min {nk}/{nk}" if nk else "K_min not checked (no vertical curve with a stated minimum K read)"
         out.append(Observation(
             check_id="RL-01", family="technical", status=PASS,
-            title=(f"Rule library agrees with the consultant's stated minimums: K_min {nk}/{nk}, "
-                   f"R_min {agree_r}/{agree_r}" + (f" ({len(own)} stated for another speed)" if own else "")),
+            title=f"Rule library agrees with the consultant's stated minimums: {k_part}, {r_part}",
             summary=("Before any curve is judged, each rule's minimum is compared with the minimum the Curve Report "
                      "states beside that curve. Every one agrees." + note
                      + (f" {len(own)} curve(s) state the minimum for a different design speed than their own; "
@@ -327,9 +342,17 @@ def superelevation(con, case_id: str, labels: dict, rs: list[dict]) -> list[Obse
             e_on_the_drawings=(f"{fmt(minority[0])} at {', '.join(m['label'] for m in minority[1])} — but "
                                + "; ".join(f"{fmt(e)} at {', '.join(m['label'] for m in ms)}" for e, ms in rest)),
             curves=len(g["members"]),
-            project_minimum_radius="yes" if rmin_proj.get(g["speed"]) == g["radius"] else "",
+            # unknown, not "no", when the Curve Report's curves were not read
+            project_minimum_radius=("yes" if rmin_proj.get(g["speed"]) == g["radius"] else "") if rmin_proj
+            else "unknown (Curve Report curves not read)",
             v2_over_225R=f"{g['e_formula']:.1f}%"))
     out = []
+    if not bad and not multi:
+        return [Observation(
+            check_id="R-12", family="reconciliation", status=UNEVALUABLE,
+            title="Superelevation not compared: no two curves on the drawings share a radius and design speed",
+            summary=f"{len(items)} HIP block(s) with radius, speed and superelevation were read; R-12 needs peers.",
+            datum="DESIGN", key="e-peer")]
     if not bad:
         out.append(Observation(
             check_id="R-12", family="reconciliation", status=PASS,
@@ -396,6 +419,10 @@ def superelevation_max(con, case_id: str, labels: dict) -> list[Observation]:
                     v = h.get("design_speed_kmph", [{}])[0].get("value_norm")
                     over.append(dict(doc=labels[d], hip=st, page=a["page_no"], e=float(e), radius=r, speed=v, a=a))
     src = irc.RULES["E_MAX"].source
+    if not seen:
+        return [Observation(check_id="P-17", family="technical", status=UNEVALUABLE, key="e-max", datum="DESIGN",
+                            title="Superelevation not checked against the 7% maximum: no superelevation value was read",
+                            summary="P-17 reads e(%) beside each HIP on the drawings; none carried a number.")]
     if not over:
         return [Observation(
             check_id="P-17", family="technical", status=PASS,

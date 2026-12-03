@@ -24,7 +24,7 @@ from app import config
 from app.drawings.load import DRAWING_ROLES
 from app.model.normalise import CH_LABELLED
 from app.observe import priority as P
-from app.observe.observation import FINDING, PASS, Observation
+from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation
 
 PLACEHOLDER = re.compile(r"\[\s*[A-Za-z][A-Za-z ]*(?:/[A-Za-z ]+)+\s*\]|\[\s*\]|\bX{3,}\b|<\s*insert[^>]*>", re.I)
 RANGE = re.compile(r"(?i)\b" + CH_LABELLED + r"\b\s*(?:to|-|–)\s*(?:km|ch)?\.?\s*(\d{1,3})\s*[.+/]\s*(\d{3})\b")
@@ -512,7 +512,8 @@ def run_pages(con, case_id: str) -> list[Observation]:
     for p in con.execute(
             "SELECT p.doc_id, p.page_no, p.kind, p.text, d.role, COALESCE(d.role_label, d.filename) doc FROM pages p"
             " JOIN documents d ON d.doc_id=p.doc_id WHERE d.case_id=? ORDER BY d.filename, p.page_no", (case_id,)):
-        n_pages += 1
+        if (p["text"] or "").strip():
+            n_pages += 1          # pages with text: a blank page proves nothing
         hits = scan(p["text"] or "")
         if not hits:
             continue
@@ -558,7 +559,12 @@ def run_pages(con, case_id: str) -> list[Observation]:
                         hits=[dict(signal=h[0], matched=h[1], first_sheet=n, quote=h[2]) for h, n in hits]),
             evidence=[dict(doc_id=doc_id, doc=g["doc"], page_no=n, value=h[1], note=h[0], confidence=1.0)
                       for h, n in hits[:10]]))
-    if n_pages and not out:
+    if not n_pages and not out:
+        out.append(Observation(check_id="TPL-01", family="template", status=UNEVALUABLE,
+                               title="Residual template text not checked: no page or slide text was read",
+                               summary="TPL-01 scans page text; every page loaded for this case is blank.",
+                               method="pattern", key="pass"))
+    elif not out:
         out.append(Observation(check_id="TPL-01", family="template", status=PASS,
                                title=f"No residual template text on {n_pages} pages/slides",
                                summary="No placeholders, foreign chainage ranges or other states found.",

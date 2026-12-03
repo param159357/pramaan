@@ -26,7 +26,7 @@ from app.model.normalise import CH_DEC3, NUM_GROUPED, grouped_number
 from app.observe import guidance as G
 from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation, ev
-from app.validate.data import doc_labels
+from app.validate.data import curve_report_gap, doc_labels
 from app.validate.drawings import _hips, ch_dec, num
 
 CH_PAIR = re.compile(r"\b" + CH_DEC3 + r"\b")
@@ -268,8 +268,10 @@ def design_speed_statements(con, case_id: str, secs: list[dict], cs: list[dict])
         f"declares {len(secs)} sections, {computed:,.0f} m = {share:.0%} of the project at 80 km/h; DPR “80–100” and “at least 80”"
     summary = (" · ".join(parts) + (f". Annexure-II prints a total of {printed:,.0f} m" if printed else ". Annexure-II")
                + f"; its rows add to {computed:,.0f} m "
-               f"of the {total:,} m project ({share:.1%}). {slow_curves} of {len(cs)} Curve Report curves are designed "
-               f"below 100 km/h. A contract that calls 44% of its length “few sections” and a DPR that states the "
+               f"of the {total:,} m project ({share:.1%}). "
+               + (f"{slow_curves} of {len(cs)} Curve Report curves are designed below 100 km/h. " if cs else
+                  f"Curve Report curves not counted: {curve_report_gap(con, case_id) or 'none read'}. ")
+               + f"A contract that calls 44% of its length “few sections” and a DPR that states the "
                f"basis as “at least 80” describe a different standard from Schedule B's 100 km/h baseline.")
     if not few:
         summary = " · ".join(parts)
@@ -308,7 +310,8 @@ def undeclared_stretches(con, case_id: str, secs: list[dict], cs: list[dict], da
     common = dict(check_id="T-03", family="technical", key="alignment-vs-annex-ii")
     if not secs or not cs:
         return [Observation(status=UNEVALUABLE, title="Design speed on the alignment not compared: "
-                            + ("no Schedule D Annexure-II table" if not secs else "no Curve Report"),
+                            + ("no Schedule D Annexure-II table" if not secs
+                               else curve_report_gap(con, case_id) or "no curve read from the Curve Report"),
                             summary="Both Schedule D Annexure-II and the Curve Report are needed.", **common)]
     if datum is None:
         return [Observation(status=UNEVALUABLE,
@@ -450,7 +453,9 @@ def improvements_vs_deviation(con, case_id: str, secs: list[dict], cs: list[dict
     if outside:
         note = " " + "; ".join(
             f"{r['stretch']} lies outside every declared section, but the alignment designs it at "
-            + ", ".join(f"{c['V']} km/h (curve {c['no']}, R {c['R']:g} m ≥ R_min {c['R_min']:g} m)" for c in r["curves"])
+            + ", ".join(f"{c['V']} km/h (curve {c['no']}, R {c['R']:g} m"
+                    + (f" ≥ R_min {c['R_min']:g} m)" if c['R_min'] is not None else ", R_min not stated)")
+                    for c in r["curves"])
             + ", so no deviation needs declaring" for r in outside) + "."
     return [Observation(
         status=PASS, datum="DESIGN", cites_chainage=True,

@@ -15,7 +15,7 @@ from collections import defaultdict
 
 from app.model.datum import DatumMap
 from app.observe import priority as P
-from app.observe.observation import FINDING, PASS, Observation, ev
+from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation, ev
 from app.validate.data import doc_labels
 
 
@@ -57,6 +57,10 @@ def p09(con, case_id: str) -> list[Observation]:
             bad.append((at, q, r, a))
     n = sum(sheets.values())
     detail = dict(rows=n, sheets=dict(sorted(sheets.items())), zero_amount_rows=zero, tolerance="max(Rs 1, 1e-6 × amount)")
+    if not n:
+        return [Observation(check_id="P-09", family="internal", status=UNEVALUABLE, key="p09",
+                            title="Quantity × rate = amount not checked: no priced row with all three numbers was read",
+                            summary=f"{len(rows)} priced row(s) found, none with quantity, rate and amount all numeric.")]
     if not bad:
         return [Observation(
             check_id="P-09", family="internal", status=PASS,

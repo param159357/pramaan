@@ -58,6 +58,8 @@ def run(con, case_id: str) -> list[Observation]:
     n_books = 0
     for d in con.execute("SELECT doc_id, filename, path, COALESCE(role_label, filename) doc FROM documents"
                          " WHERE case_id=? AND kind='xlsx' ORDER BY filename", (case_id,)).fetchall():
+        if not con.execute("SELECT 1 FROM sheets WHERE doc_id=? LIMIT 1", (d["doc_id"],)).fetchone():
+            continue                   # no sheet profile: nothing was read from this workbook
         n_books += 1
         cells = []
         for s in con.execute("SELECT sheet, sheet_index, n_error, error_cells FROM sheets WHERE doc_id=? AND n_error>0"

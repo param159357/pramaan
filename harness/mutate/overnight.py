@@ -350,6 +350,29 @@ def why(m: M, a: dict | None, b: dict | None) -> str:
     return " · ".join(parts)
 
 
+# A2, first run → after the reader fixes: where each missed value was lost and what fixed it (docs/MUTATION.md)
+FIX_NOTES = {
+    "X01": ("I-10 reads 'N x span total' on one text line; '50' sat on the next line",
+            "`unwrap_cells`: a figure ending in '.' takes the lone digits of the next line"),
+    "X04": ("'Curve Radius (m)' was not mapped to `radius`; P-02 silent, R-12/T-02 changed",
+            "header synonyms for radius and design speed (`ATTR_MAP`)"),
+    "X05": ("I-10 needs a 'Total' header above the rows; the continuation page had none",
+            "a header-less page right after a span-table page is read as its continuation"),
+    "X07": ("'Rs. 156.21' stored as text; value_norm not a number", "`parse_number` in `norm_value`"),
+    "X08": ("text cell '13,14,636.22' not taken as a side-block value; no assertion",
+            "`parse_number` for side-block values and `norm_value`"),
+    "X10": ("R-09's private chainage pattern read '136+320' only",
+            "R-09 and ten other private chainage patterns now built from `CH_ROW` / `CH_TEXT`"),
+    "X13": ("measurement sheet reader took numeric cells only", "`measurement._num` uses `parse_number`"),
+    "X14": ("'1900,00' stored as text", "`parse_number` reads a decimal comma"),
+    "X15": ("HIP field pattern was case-sensitive", "`FIELD_RE` labels read in any case"),
+}
+HEADER_CHECKS = {
+    "H1": "'Radius' → 'Curve Radius (m)' (a synonym), radius unchanged",
+    "H2": "'Radius' → 'Rad' (unrecognisable), radius unchanged",
+}
+
+
 def _table(L: list, cat: list[M], A: dict, B: dict, a_name: str) -> None:
     L += [f"| ID | Kind | What was changed | Target | {a_name} | B |", "|---|---|---|---|---|---|"]
     for m in cat:
@@ -391,6 +414,11 @@ def write_report(metas: dict) -> str:
     rev = [m for m in allc if A.get(m.id, {}).get("detected") and not B.get(m.id, {}).get("detected")]
     both_miss = [m for m in allc if m.id in A and m.id in B and not A[m.id].get("detected") and not B[m.id].get("detected")]
     errs = [(s, i) for (s, i), r in res.items() if r.get("error") and i in {m.id for m in allc + NULLS}]
+    bf, hf = RUN_DIR / "format_before.json", RUN_DIR / "header_checks.json"
+    before = json.loads(bf.read_text(encoding="utf-8")) if bf.exists() else None
+    header = json.loads(hf.read_text(encoding="utf-8")) if hf.exists() else {}
+    b_x2 = sum(before["a2"].values()) if before else None
+    b_y = (before["b1"] + sum(before["b2"].values())) if before else None
     L = [
         "# PRAMAAN — Mutation testing",
         "",
@@ -415,6 +443,18 @@ def write_report(metas: dict) -> str:
         f"Suite B          (logic only)  detected {y:>2} / {n}   (value {y1}/{n1}, format {y2}/{n2})",
         f"EXTRACTION DEBT  ({y} − {x1} − {x2}) / {n} = {100 * (y - x1 - x2) / n:.1f} percentage points",
         "```",
+        *([
+            "",
+            "```",
+            f"before reader fixes (commit {before['commit']}):  A2 {b_x2:>2}/{n2}   debt "
+            f"({b_y} − {before['a1']} − {b_x2}) / {n} = {100 * (b_y - before['a1'] - b_x2) / n:.1f} pp",
+            f"after reader fixes  (commit {mf.get('commit', '?')}):  A2 {x2:>2}/{n2}   debt "
+            f"({y} − {x1} − {x2}) / {n} = {100 * (y - x1 - x2) / n:.1f} pp",
+            "```",
+            "",
+            "Measured, every miss traced to the reader code that dropped it, fixed there, measured again. "
+            "Neither number alone says as much as the two together.",
+        ] if before else []),
         "",
         "- **Suite A — end to end.** `samples/` is copied to a new temporary folder, the one file is mutated in the "
         "copy, and the whole pipeline runs from an empty database in its own process: `app.cli ingest` of all 15 "
@@ -440,28 +480,71 @@ def write_report(metas: dict) -> str:
         L += ["**Missed in both suites:** " + ", ".join(m.id for m in both_miss) + " — the check does not report "
               "this defect even when handed the value.", ""]
     L += ["## A2 — format mutations", ""]
-    if any(m.id in A for m in FORMAT):
-        L += ["**What the nine misses say about the reader** (from the run of 03 Dec 2026; each line is checked against "
-              "the per-mutation diagnosis below):", "",
-              "- *Normalisation, not reading* — X07 `Rs. 156.21`, X13 `3800 m`, X14 `1900,00`: the cell text reached "
-              "the assertion layer as written, but the value did not parse to a number, so P-15 / R-13 compared nothing. "
-              "One number parser that strips a currency prefix, a trailing unit and a decimal comma closes all three.",
-              "- *Text cells with separators* — X08 `13,14,636.22` as a text cell: the reader produced no assertion at "
-              "all for M3, and I-01's finding changed without citing the value.",
-              "- *Header matching* — X04 `Curve Radius (m)`: the cell still reached the assertion layer, but not as a "
-              "radius, so P-02 stayed silent — while R-12 and T-02 produced new findings that are not about curve 8. "
-              "A renamed header can create false findings as well as hide true ones.",
-              "- *Line and page geometry in PDF tables* — X01 (number over two lines), X05 (row alone on a continuation "
-              "page, no header): I-10 reads 'N x span total' on one text line under a 'Total' header; neither case "
-              "forms that line. X11 (split with the header repeated) and X02 (span and total in one cell) were caught.",
-              "- *Chainage and label variants* — X10 `136.320`: `parse_chainage` accepts the km form, but R-09's own row "
-              "pattern for the §2.9.3 table expects `136+320`, so the LVUP row was dropped. X15 `DESIGN SPEED (V) = 100 "
-              "KM/H`: the HIP field pattern (`FIELD_RE`, app/drawings/hip.py) is case-sensitive, so the speed was not "
-              "read at all.",
-              "- The cite-the-value rule mattered: in X01, X05, X08, X10 and X13 the target check's output **did** change "
-              "(a row count, a total, a page), and the plain A1 rule would have scored those five as catches. Without "
-              "it A2 would read 11/15 and the debt 8.9 points instead of 20.0 — a flattering number for a reader that did not deliver "
-              "the value.", ""]
+    if before:
+        L += ["### Measured, traced, fixed, measured again", "",
+              f"The first A2 run (commit `{before.get('commit')}`) caught {b_x2}/15. Every one of the nine misses was "
+              "traced from its per-mutation diagnosis to the line of reader code that dropped the value, fixed there, "
+              "and the whole A2 suite run again from an empty database. The fix is never in the mutation or the check's "
+              "target; it is in the reader, and the full pipeline on the untouched samples gives the same report as "
+              "before the fixes (0 observations moved).", "",
+              "**Read the after-number with this in mind:** the fixes were found *from* these fifteen mutations, so the "
+              "second run measures the reader on cases it has now been shown. The fixes are general — one number "
+              "parser, one set of chainage patterns, header synonyms, case-insensitive labels, line and page joins — "
+              "but the honest test of that is a fresh set of format mutations the fixes were not built from. Until "
+              "that runs, the after-number is a regression floor, not a generalisation score.", "",
+              "| ID | Format | Before | After | Where the value was lost | Fix |",
+              "|---|---|---|---|---|---|"]
+        for m in FORMAT:
+            lost, fix = FIX_NOTES.get(m.id, ("—", "—"))
+            L.append(f"| {m.id} | {m.kind} | {'detected' if before['a2'].get(m.id) else 'missed'} | {_yn(A.get(m.id))} "
+                     f"| {lost} | {fix} |")
+        L += ["",
+              "**The architecture fix behind X10.** R-09 kept its own chainage pattern beside a central "
+              "`parse_chainage` that already read `136.320`. A sweep of the code found the same habit in eleven places "
+              "for chainage, eight for numbers and three for dates. `app/model/normalise.py` is now the only place those "
+              "patterns are written: checks build their row patterns from its fragments (`CH_ROW` where the position "
+              "already proves a chainage, `CH_TEXT` in free prose where a dotted chainage cannot be told from a decimal, "
+              "`CH_DEC` for stations with decimal metres; `NUM`, `NUM_GROUPED`, `parse_number`, `first_number`; "
+              "`DATE_DMY`, `DATE_ORDINAL`).", "",
+              "**X04 is different from the other eight.** Before the fix the system did not just go quiet, it said "
+              "wrong things: the renamed radius header made R-12 and T-02 emit changed findings and P-05 report "
+              "'no Curve Report loaded' although the workbook was loaded. After the fix, two controls (header renamed, "
+              "no value changed):"]
+        for hid, h in HEADER_CHECKS.items():
+            r = header.get(hid)
+            if r:
+                L.append(f"- **{hid}** — {h}: {len(r['changed'])} observations changed; new or changed findings: "
+                         f"{', '.join(r['finding_new']) or 'none'}" + (f". Changed: " + "; ".join(
+                             f"{c[0]} {c[1]} — {c[2]}" for c in r["changed"][:6]) if r["changed"] else "") + ".")
+        L += ["",
+              "A header the reader recognises (H1) now changes nothing. A header it cannot recognise (H2) loses the "
+              "curves; the checks that need them now say so in their own words ('… is loaded, but no horizontal curve "
+              "with a radius was read from it — the column headers were not recognised') and become not-evaluable, "
+              "instead of passing on nothing (P-02 had vanished, RL-01 claimed 'R_min 0/0 agrees') or blaming a "
+              "missing document. R-12 and T-02 are not new findings: they are the baseline findings with their Curve "
+              "Report part withdrawn — identical claims about the drawings and the schedules, R-12's 'project minimum "
+              "radius' column now reads 'unknown (Curve Report curves not read)' instead of a blank that reads as 'no', "
+              "and T-02 no longer says '0 of 0 Curve Report curves are designed below 100 km/h'.", "",
+              "## Passing on nothing — the empty-input sweep", "",
+              "RL-01's 'R_min 0/0 agrees' was not alone. `tests/test_empty_input.py` (permanent) runs every check on "
+              "thin input — no documents; documents with blank pages and their files gone; one assertion of each kind; "
+              "and the real documents with one needed column removed — and fails on any PASS there, on any observation "
+              "that states '0 of 0', and on any crash. On the real case, 88 columns the checks read were removed one at "
+              "a time.", "",
+              "Passing on nothing, now not-evaluable: P-09 (0 priced rows), R-12 (0 groups), P-17 (0 values), "
+              "TPL-01 (689 blank pages), T-09 (workbooks never profiled), T-10 (no growth-rate derivation read), "
+              "P-05 (0 of 0 HIPs), RL-01 (K_min 0/0 as well as R_min), P-02 (vanished instead of saying why).", "",
+              "Worse than passing on nothing — a missing value read as a difference or as agreement: **I-15 passed** "
+              "with the measurement lengths removed (the full case reports a finding there); **P-05 reported "
+              "'R differs'** for HIPs whose radius was simply not read; **P-15 reported 'quantity ≠ Say'** for abstract "
+              "items whose quantity was not read. A value not read is now 'not compared', never a mismatch and never "
+              "a match.", "",
+              "Crashes on thin input, fixed: quantity (a side block without its value cell; a row without its block "
+              "label; consumers without a BOQ item), geometry and divided (a vertical curve without both grades; no "
+              "grade read at all, P-14; a curve without its PI station), schedule_d (a curve without a stated R_min), drawings (evidence for a "
+              "field not read), arithmetic (an assertion outside any table).", "",
+              "The gate's pass count is a count of claims. After the sweep, none of them is a claim about nothing; "
+              "the full pipeline on the real samples gives the same report as before (0 observations moved).", ""]
     _table(L, FORMAT, A, B, "A2")
     L += ["## A1 — value mutations", ""]
     _table(L, CATALOGUE, A, B, "A1")

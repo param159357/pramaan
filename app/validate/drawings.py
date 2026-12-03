@@ -30,7 +30,7 @@ from app.drawings.profile_band import BAND_LABEL, BANDS
 from app.model.normalise import CH_DEC, NUM, ch_decimal, first_number_text
 from app.observe import priority as P
 from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation, ev
-from app.validate.data import doc_labels
+from app.validate.data import curve_report_gap, doc_labels
 
 PI_TOL_M = 3.0
 CH_DEC_RE = re.compile(CH_DEC)
@@ -129,7 +129,14 @@ def hip_vs_hip(con, case_id: str, labels: dict, hips: dict) -> list[Observation]
         rows = [dict(field=LABEL[a], agree=v[0], differ=v[1]) for a, v in tally.items() if sum(v)]
         one_side = [dict(hip=s, drawn_in=la) for s in only_a] + [dict(hip=s, drawn_in=lb) for s in only_b]
         common = dict(datum="DESIGN", key=f"{da}:{db}", method="exact")
+        if not diffs and not rows:
+            out.append(Observation(
+                check_id="P-06", family="reconciliation", status=UNEVALUABLE,
+                title=f"{la} and {lb} not compared: no HIP field was read on both sets",
+                summary=f"{len(shared)} HIP(s) drawn in both, but none carries a field read on each side.", **common))
+            continue
         if not diffs:
+            ref = next((s for s in shared if A[s].get("radius_m") and B[s].get("radius_m")), None)
             out.append(Observation(
                 check_id="P-06", family="reconciliation", status=PASS,
                 title=f"{la} and {lb} agree on {len(shared)} of {len(shared)} shared HIP blocks",
@@ -138,7 +145,7 @@ def hip_vs_hip(con, case_id: str, labels: dict, hips: dict) -> list[Observation]
                          f"and coordinates."
                          + (f" Drawn in one set only: {', '.join(s['hip'] for s in one_side)}." if one_side else "")),
                 detail=dict(shared=len(shared), fields=rows, one_set_only=one_side),
-                evidence=[ev(A[shared[0]]["radius_m"][0]), ev(B[shared[0]]["radius_m"][0])], **common))
+                evidence=[ev(A[ref]["radius_m"][0]), ev(B[ref]["radius_m"][0])] if ref else [], **common))
         else:
             out.append(Observation(
                 check_id="P-06", family="reconciliation", status=FINDING,
@@ -163,16 +170,17 @@ def hip_vs_curve_report(con, case_id: str, labels: dict, hips: dict) -> list[Obs
     if not hips:
         return []
     if not curves:
+        gap = curve_report_gap(con, case_id) or "no curve with a PI station and radius was read"
         return [Observation(check_id="P-05", family="reconciliation", status=UNEVALUABLE,
-                            title="HIP blocks not compared with the Curve Report: no Curve Report loaded",
-                            summary="Load the Curve Report workbook (sheet 'HCR Data') to compare R and V.",
+                            title=f"HIP blocks not compared with the Curve Report: {gap}",
+                            summary="R and V on the drawings need the Curve Report's 'HCR Data' curves to compare with.",
                             key="no-curve-report")]
     # one HIP per station: the first drawing set that shows it is the evidence
     union: dict[str, dict] = {}
     for doc_id in sorted(hips, key=lambda d: labels[d]):
         for st, h in hips[doc_id].items():
             union.setdefault(st, h)
-    matched, unmatched, diffs = [], [], []
+    matched, unmatched, diffs, not_read = [], [], [], []
     for st in sorted(union, key=ch_dec):
         h = union[st]
         s = ch_dec(st)
@@ -183,7 +191,12 @@ def hip_vs_curve_report(con, case_id: str, labels: dict, hips: dict) -> list[Obs
             continue
         cr, cv = num(c["radius"][0]["value_raw"]), num(c["design_speed"][0]["value_raw"]) if c.get("design_speed") else None
         hr, hv = _v(h, "radius_m"), _v(h, "design_speed_kmph")
-        ok_r, ok_v = same_value(hr, cr), cv is not None and same_value(hv, cv)
+        if None in (hr, hv, cr, cv):
+            # a value not read on one side is not a difference: the HIP is not compared
+            not_read.append(dict(hip=st, pi=c["pi_station"][0]["value_raw"], drawn_R=hr, drawn_V=hv,
+                                 report_R=cr, report_V=cv))
+            continue
+        ok_r, ok_v = same_value(hr, cr), same_value(hv, cv)
         row = dict(hip=st, pi=c["pi_station"][0]["value_raw"], offset_m=round(d, 2), drawn_R=hr, report_R=cr,
                    drawn_V=hv, report_V=cv, agree="yes" if ok_r and ok_v else "NO")
         matched.append(row)
@@ -196,13 +209,21 @@ def hip_vs_curve_report(con, case_id: str, labels: dict, hips: dict) -> list[Obs
         note += (f"; all {spiral} carry transition spirals, and for a spiral-curve-spiral element the report "
                  f"states the PI of the circular arc, not of the whole element")
     common = dict(datum="DESIGN", key="hip-vs-hcr", method="tolerance")
+    if not matched:
+        return [Observation(
+            check_id="P-05", family="reconciliation", status=UNEVALUABLE,
+            title=f"Drawings and {doc} not compared: no HIP on the drawings could be compared with a Curve Report PI",
+            summary=f"{len(unmatched)} HIP block(s) {note}."
+                    + (f" {len(not_read)} near a PI lack R or V on one side." if not_read else ""), **common)]
     if not diffs:
         return [Observation(
             check_id="P-05", family="reconciliation", status=PASS,
             title=f"Drawings and {doc} agree on R and V at {len(matched)} of {len(matched)} matched HIPs",
             summary=(f"{len(union)} distinct HIPs on the drawings; {len(matched)} have a Curve Report PI within "
-                     f"{PI_TOL_M:g} m and every radius and design speed is identical. {len(unmatched)} HIPs {note}."),
-            detail=dict(matched=matched, unmatched=unmatched),
+                     f"{PI_TOL_M:g} m and every radius and design speed is identical. {len(unmatched)} HIPs {note}."
+                     + (f" {len(not_read)} HIPs near a Curve Report PI lack R or V on one side and are not compared."
+                        if not_read else "")),
+            detail=dict(matched=matched, unmatched=unmatched, **(dict(not_read=not_read) if not_read else {})),
             evidence=[ev(union[matched[0]["hip"]]["radius_m"][0])] if matched else [], **common)]
     return [Observation(
         check_id="P-05", family="reconciliation", status=FINDING,
@@ -211,7 +232,8 @@ def hip_vs_curve_report(con, case_id: str, labels: dict, hips: dict) -> list[Obs
                           for r, _, _ in diffs[:6]),
         impact=P.SAFETY_CRITICAL, base_priority=P.MAJOR, cites_chainage=True,
         detail=dict(matched=matched, unmatched=unmatched),
-        evidence=[e for _, h, c in diffs[:10] for e in (ev(h["radius_m"][0]), ev(c["radius"][0]))], **common)]
+        evidence=[e for _, h, c in diffs[:10] for e in (ev(h["radius_m"][0]), ev(c["radius"][0]))
+                  if h.get("radius_m")], **common)]
 
 
 MIN_DUP_STATIONS = 10
