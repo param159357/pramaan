@@ -143,6 +143,9 @@ def verify_pdf(path: Path, old: Span, new_text: str) -> str | None:
 
 
 def mutate_file(m: M, src: Path, dest: Path) -> dict:
+    if m.fmt:
+        from harness.mutate import format_ops
+        return format_ops.apply(m, src, dest)
     if isinstance(m.target, Cell):
         _xlsx(src, dest, m.target.sheet, m.target.cell, m.new)
         return dict(cell=f"{m.target.sheet.strip()}!{m.target.cell}", verified=verify_xlsx(dest, m))

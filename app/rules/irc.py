@@ -55,6 +55,8 @@ RULES = {
                   "Curve Report 'HCR Data' Minimum Radius per curve"),
     "GRADE": Rule("GRADE", "Gradient ≤ limiting gradient (ruling gradient reported)",
                   "IRC:SP:73 / SP:84 plain & rolling: ruling 2.5 %, limiting 3.3 %", None),
+    "E_MAX": Rule("E_MAX", "Superelevation ≤ the maximum for the terrain",
+                  "IRC:SP:84-2019 superelevation, plain & rolling: maximum 7 %", None),
     "E_PEER": Rule("E_PEER", "Identical radius and design speed receive identical superelevation",
                    "consistency: no code constant", None),
 }

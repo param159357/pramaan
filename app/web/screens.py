@@ -81,6 +81,7 @@ SELF_LABELS = {
     "P-12": "KMZ alignment length vs chainage span", "P-13": "TCS interval contiguity",
     "P-14": "Gradients within limiting gradient", "P-15": "Measurement → abstract → RA carry",
     "P-16": "Divided-carriageway profile vs VCR", "RL-01": "Rule library vs consultant's stated minimums",
+    "P-17": "Superelevation ≤ IRC:SP:84 maximum",
 }
 
 

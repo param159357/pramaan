@@ -59,6 +59,8 @@ class M:
     what: str
     expect: str = "new"
     text_edit: tuple | None = None   # Suite B: the same change in the stored page text, as (old, new), unique on the page
+    fmt: tuple | None = None         # format mutation (Suite A2): (op, params) — how the file writes the new value
+    mention: tuple = ()              # format mutations: a hit must cite one of these (commas ignored)
 
 
 CATALOGUE: list[M] = [
@@ -168,3 +170,67 @@ NULLS: list[M] = [
 ]
 
 assert len(CATALOGUE) == 30 and len({m.id for m in CATALOGUE}) == 30
+
+
+# ---- Suite A2: format mutations -------------------------------------------------------------------------
+# The same kind of value change as above, written the way real documents make it hard to read. The value
+# change is what Suite B injects (target/old/new/text_edit, extraction bypassed); `fmt` is how the Suite A
+# copy of the file carries it. A detection must cite the new value (`mention`), so a format change that only
+# disturbs a check's other output is never counted as a catch.
+SPAN_TBL = "Schedule B §7.3.2 p41 Major Bridges"
+FORMAT: list[M] = [
+    M("X01", "Number broken over two lines (FN-3)", ("I-10",), SCHED_B, PdfSpan(41, "150.00"), "150.00", "151.50",
+      f"{SPAN_TBL} row 2 total 150.00 → 151.50, printed '151.' with '50' on the line below",
+      text_edit=('5 x 30.00 150.00', '5 x 30.00 151.50'), fmt=("split2", dict(first="151.", second="50")),
+      mention=("151.5",)),
+    M("X02", "Span and total in one cell ('3 x 35.35 106.06')", ("I-10",), SCHED_B, PdfSpan(41, "70.00"), "70.00", "72.00",
+      f"{SPAN_TBL} row 3 total 70.00 → 72.00, moved into the arrangement cell: '2 x 35.00 72.00'",
+      text_edit=('2 x 35.00 70.00', '2 x 35.00 72.00'), fmt=("join", dict(into="2 x 35.00")), mention=("72.0",)),
+    M("X03", "Two cells merged", ("P-15",), COST, Cell("RA", "C12"), "1825.12", "1916.38",
+      "RA 4.14.A WMM rate 1,825.12 → 1,916.38, rate cell merged with the unit cell (C12:D12, 'Cum' lost)",
+      fmt=("xl_merge", dict(other="D12")), mention=("1916.38",)),
+    M("X04", "Column header renamed", ("P-02",), CURVES, Cell("HCR Data ", "J10"), "301.000m", "220.000m",
+      "HCR Data header 'Radius' → 'Curve Radius (m)'; curve 8 (80 km/h) radius 301 → 220 m",
+      fmt=("xl_cells", dict(cells={"J1": "Curve Radius (m)"})), mention=("220",)),
+    M("X05", "Row pushed to a continuation page", ("I-10",), SCHED_B, PdfSpan(41, "90.00", nth=1), "90.00", "91.00",
+      f"{SPAN_TBL} row 5 (160+670) total 90.00 → 91.00, and the row moved alone to a new page after p41, no header",
+      text_edit=('160+670 3 x 30.00 90.00', '160+670 3 x 30.00 91.00'),
+      fmt=("move_rows", dict(first="160+670", last="160+670")), mention=("91.0",)),
+    M("X06", "Footnote marker on the number", ("I-10",), SCHED_B, PdfSpan(41, "90.00"), "90.00", "91.00",
+      f"{SPAN_TBL} row 1 total 90.00 → '91.00*'",
+      text_edit=('133+100 3 x 30.00 90.00', '133+100 3 x 30.00 91.00'),
+      fmt=("text", dict(replace=[("90.00", "91.00*")])), mention=("91.0",)),
+    M("X07", "'Rs.' prefix (the R-06 bug)", ("P-15",), COST, Cell("RA", "C4"), "148.77", "156.21",
+      "RA 3.16 embankment rate 148.77 → 'Rs. 156.21' (text cell)",
+      fmt=("xl_cells", dict(value="Rs. 156.21")), mention=("156.21",)),
+    M("X08", "Thousands separators added", ("I-01",), COST, Cell("MCW VOL", "M3"), 1252034.4999999986, 1314636.22,
+      "MCW VOL first Total Cut ×1.05 written as text '13,14,636.22'",
+      fmt=("xl_cells", dict(value="13,14,636.22")), mention=("1314636.22",)),
+    M("X09", "Drawing text direction changed", ("R-12", "P-06"), PROFILE,
+      PdfSpan(25, "e(%) = 5.0", near="HIP CH. 138+398.74"), "5.0", "9.0",
+      "Plan & Profile HIP 138+398.74 e 5.0 → 9.0 %, the line set at 90° to the rest of its HIP block",
+      fmt=("direction", {}), mention=("9.0",)),
+    M("X10", "Chainage format 136+320 → 136.320", ("R-09",), SCHED_B, PdfSpan(12, "136+310"), "136+310", "136+320",
+      "Schedule B §2.9.3 LVUP 4 136+310 → 136+320, printed as '136.320'",
+      text_edit=('4 136+310 22.50', '4 136+320 22.50'),
+      fmt=("text", dict(replace=[("136+310", "136.320")])), mention=("136+320", "136.320", "136320")),
+    M("X11", "Table split over two pages", ("I-10",), SCHED_B, PdfSpan(40, "32.0", near="158+450"), "32.0", "33.0",
+      "Schedule B §7.3.1 p40 minor bridges: rows 10–18 moved to a new page with the header repeated; row 14 "
+      "(158+450, 4 × 8.0) total 32.0 → 33.0",
+      text_edit=('158+450 4 x 8.0 32.0', '158+450 4 x 8.0 33.0'),
+      fmt=("move_rows", dict(first="142+054", last="168+410", header=("Total Proposed", "(m)"))), mention=("33.0",)),
+    M("X12", "Blank row inside the table", ("P-02",), CURVES, Cell("HCR Data ", "J107"), "2000.000m", "300.000m",
+      "HCR Data: an empty row inserted above row 100; curve 60 (100 km/h, R_min 360 m) radius 2000 → 300 m",
+      fmt=("xl_blank_row", dict(before=100)), mention=("300",)),
+    M("X13", "Unit typed into the value cell", ("R-13",), COST, Cell("Mes-MCW(RE)", "F18"), 3776, 3800,
+      "Mes-MCW(RE) TCS-8A length 3,776 → '3800 m' (text cell)",
+      fmt=("xl_cells", dict(value="3800 m")), mention=("54211.45",)),
+    M("X14", "Decimal comma", ("P-15",), COST, Cell("RA", "C10"), "1811.39", "1900.00",
+      "RA 4.1.A.v GSB-V rate 1,811.39 → '1900,00' (decimal comma)",
+      fmt=("xl_cells", dict(value="1900,00")), mention=("1900",)),
+    M("X15", "Label set in bold capitals", ("P-05", "P-06"), PROFILE,
+      PdfSpan(12, "Design Speed (V) = 80 km/h", near="HIP CH. 126+689.83"), "80", "100",
+      "Plan & Profile HIP 126+689.83 design speed 80 → 100 km/h, the line set as 'DESIGN SPEED (V) = 100 KM/H' in bold",
+      fmt=("text", dict(replace=[("Design Speed (V) = 80 km/h", "DESIGN SPEED (V) = 100 KM/H")], font="hebo")),
+      mention=("100",)),
+]

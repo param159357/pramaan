@@ -5,6 +5,7 @@ P-02   Horizontal curve R ≥ R_min                    P-03  Vertical curve K �
 P-04   Grade continuity between PVIs                 P-14  Gradient ≤ limiting gradient
 RL-01  Rule library self-validation against the consultant's stated minimums
 R-12   Identical radius and design speed, different superelevation on the drawings (DEMO 3)
+P-17   Superelevation on the drawings ≤ the IRC:SP:84 maximum, curve by curve (no peer needed)
 T-04   The project's minimum-radius curves among those receiving the lower superelevation
 """
 from __future__ import annotations
@@ -373,10 +374,53 @@ def superelevation(con, case_id: str, labels: dict, rs: list[dict]) -> list[Obse
     return out
 
 
+def superelevation_max(con, case_id: str, labels: dict) -> list[Observation]:
+    """P-17: every superelevation printed on a drawing against the absolute IRC:SP:84 maximum.
+
+    R-12 compares a curve with its peers and is blind to a curve that has none; this check needs no peer.
+    Every HIP on every sheet of every drawing set is read, not the first occurrence only.
+    """
+    hips = _hips(con, case_id, labels)
+    if not hips:
+        return []
+    seen, over = 0, []
+    for d in sorted(hips, key=lambda d: labels[d]):
+        for st, h in hips[d].items():
+            for a in h.get("superelevation_pct", []):
+                e = a["value_norm"]
+                if not (isinstance(e, str) and re.fullmatch(r"\d+(?:\.\d+)?", e.strip())):
+                    continue                           # NC / NR: normal camber, no superelevation
+                seen += 1
+                if float(e) > irc.E_MAX_PCT + 1e-9:
+                    r = h.get("radius_m", [{}])[0].get("value_norm")
+                    v = h.get("design_speed_kmph", [{}])[0].get("value_norm")
+                    over.append(dict(doc=labels[d], hip=st, page=a["page_no"], e=float(e), radius=r, speed=v, a=a))
+    src = irc.RULES["E_MAX"].source
+    if not over:
+        return [Observation(
+            check_id="P-17", family="technical", status=PASS,
+            title=f"Superelevation within the {irc.E_MAX_PCT:g}% maximum at all {seen} values on the drawings",
+            summary=f"Every superelevation printed beside a HIP is at most {irc.E_MAX_PCT:g}% ({src}).",
+            datum="DESIGN", key="e-max")]
+    return [Observation(
+        check_id="P-17", family="technical", status=FINDING,
+        title=(f"Superelevation above the {irc.E_MAX_PCT:g}% maximum: "
+               + "; ".join(f"{o['e']:g}% at HIP {o['hip']}" for o in over[:3])
+               + (f" (+{len(over) - 3} more)" if len(over) > 3 else "")),
+        summary=("; ".join(f"{o['doc']} p{o['page']} HIP {o['hip']} (R {o['radius']} m, {o['speed']} km/h): "
+                           f"e = {o['e']:g}%" for o in over[:6])
+                 + f". The limit applies to every curve, peer or not ({src})."),
+        impact=P.SAFETY_CRITICAL, base_priority=P.MAJOR, datum="DESIGN", cites_chainage=True, key="e-max",
+        detail=dict(limit_pct=irc.E_MAX_PCT, curves=[dict(drawing=o["doc"], page=o["page"], hip=o["hip"], e_pct=o["e"],
+                                                          radius_m=o["radius"], speed_kmph=o["speed"]) for o in over]),
+        evidence=[ev(o["a"], note=f"limit {irc.E_MAX_PCT:g}%") for o in over[:10]])]
+
+
 def run(con, case_id: str) -> list[Observation]:
     labels = doc_labels(con, case_id)
     pvis = load_pvis(con, case_id, labels)
     out = profile_rederivation(con, case_id, labels, pvis)
     vobs, ks = vertical_rules(case_id, pvis) if pvis else ([], [])
     hobs, rs = horizontal_rules(con, case_id, labels)
-    return out + vobs + hobs + rule_self_validation(ks, rs) + superelevation(con, case_id, labels, rs)
+    return (out + vobs + hobs + rule_self_validation(ks, rs) + superelevation(con, case_id, labels, rs)
+            + superelevation_max(con, case_id, labels))

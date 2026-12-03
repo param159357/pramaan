@@ -84,3 +84,29 @@ def test_geometry_page_renders_demo1_and_demo3(env):
     assert "loss" not in page.lower()
     csv = client.get(f"/cases/{case_id}/profile.csv").text.splitlines()
     assert csv[0].startswith("chainage_m,datum") and len(csv) == 2644 and ",DESIGN," in csv[1]
+
+
+def test_p17_superelevation_within_7pct_on_every_drawing_value(env):
+    _, case_id, con, _ = env
+    o = one(con, case_id, "P-17", "pass")
+    assert "7% maximum" in o["title"]
+
+
+def test_p17_catches_9pct_on_a_curve_with_no_peer(env):
+    """R-12 needs a peer; P-17 does not. A lone 9% curve is caught by P-17 alone."""
+    import sqlite3
+
+    from app.validate import geometry
+    from app.validate.data import doc_labels
+    _, case_id, con, _ = env
+    mem = sqlite3.connect(":memory:")
+    mem.row_factory = sqlite3.Row
+    con.backup(mem)
+    # one value raised to 9%: R-12 is not needed for P-17 to see it
+    rows = mem.execute("SELECT a.assertion_id FROM assertions a WHERE a.case_id=? AND "
+                       "a.attribute='superelevation_pct' AND a.value_norm='5'", (case_id,)).fetchall()
+    assert rows
+    mem.execute("UPDATE assertions SET value_raw='9.0', value_norm='9' WHERE assertion_id=?", (rows[0]["assertion_id"],))
+    obs = geometry.superelevation_max(mem, case_id, doc_labels(mem, case_id))
+    assert [o.status for o in obs] == ["finding"]
+    assert "9% at HIP" in obs[0].title and obs[0].detail["limit_pct"] == 7.0

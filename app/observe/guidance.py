@@ -67,6 +67,8 @@ GUIDANCE: dict[str, tuple[str | None, str]] = {
     "R-06": (None, "Ask the consultant to reconcile the DPR cost table with the workbook RECAP and state which governs."),
     "R-12": ("IRC:SP:84-2019 §2 (horizontal alignment — superelevation)",
              "Ask the consultant to state the superelevation rule used and correct the curves that depart from it."),
+    "P-17": ("IRC:SP:84-2019 (superelevation: maximum 7% in plain and rolling terrain)",
+             "Ask the consultant to cap the superelevation at 7% or state the design basis for exceeding it."),
     "R-13": (None, "Ask the consultant to show the deduction per TCS code and why seven codes carry none."),
     "T-01": ("Schedule D cl. 2(a) vs Schedule D Annexure-I §1; Schedule B §2.1",
              "Ask NHAI to correct Schedule D cl. 2(a) to IRC:SP:84-2019 before bid, so 'the Manual' has one meaning."),
