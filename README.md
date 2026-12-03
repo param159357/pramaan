@@ -183,8 +183,10 @@ code, and a wrong unit label corrected (T-07 in reverse).
 
 A2 adds fifteen format mutations: the same kind of value change written the way real documents make it hard
 to read (a number over two lines, a footnote mark, `Rs.`, a decimal comma, a merged cell, a renamed header, a row
-on a continuation page …). A2 is the test of the reader; a catch there must cite the new value. Latest: A1 30/30,
-A2 6/15, B 45/45 — extraction debt 20 percentage points (docs/MUTATION.md).
+on a continuation page …). A2 is the test of the reader; a catch there must cite the new value. First A2 run: 6/15, extraction debt 20 percentage points.
+Each miss was traced to the reader code that dropped it and fixed there; after the fixes: A1 30/30, A2 15/15,
+B 45/45 (docs/MUTATION.md, with the caveat that A2 is now measured on the cases the fixes came from).
+`tests/test_empty_input.py` keeps every check from passing on data it does not have.
 
 - **Suite A — end to end:** `samples/` is copied to a temporary folder, the one file is mutated in the copy,
   and the whole pipeline runs from an empty database (`app.cli ingest` of all 15 documents, then `report`).
