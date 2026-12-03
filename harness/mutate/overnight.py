@@ -587,8 +587,9 @@ def write_report(metas: dict) -> str:
           "- Suite B rewrites only assertions and page text. Entities, records and anything else derived at ingest "
           "keep the reader's values, and a check that reads the source file at validation time still reads the "
           "original file.",
-          "- The A1 run predates P-17 (absolute superelevation ≤ 7 %, added with A2). P-17 is not a target of any "
-          "A1 mutation, so the A1 scores stand; S01–S03 (e = 9 %) would now also be reported by P-17.",
+          "- P-17 (absolute superelevation ≤ 7 %, IRC:SP:84) was added with A2. In the final A1 run S01–S03 (e = 9 %) "
+          "are reported by P-17 as well as by their target checks R-12 and P-06; a 9 % curve with no peer is now "
+          "caught by P-17 alone.",
           "",
           "## Reproduce", "", "```",
           ".venv\\Scripts\\python -m harness.mutate.overnight --catalogue value",
