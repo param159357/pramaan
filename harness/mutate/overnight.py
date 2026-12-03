@@ -485,7 +485,7 @@ def main(argv: list[str] | None = None) -> int:
         base_json.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
         save(dict(rec, suite="A", id="baseline", counts=base["counts"]))
         log(f"baseline: {base['counts']} in {rec['seconds']} s")
-    a_jobs = cat + ([] if args.no_nulls or args.only else NULLS)
+    a_jobs = cat + [n for n in NULLS if not args.no_nulls and (not args.only or n.id in args.only)]
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
         futs = []
         if args.suite in ("both", "a"):
