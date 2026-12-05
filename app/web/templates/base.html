@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}PRAMAAN{% endblock %}</title>
-  <link rel="stylesheet" href="/static/style.css?v=6">
+  <link rel="stylesheet" href="/static/style.css?v=9">
   <script src="/static/vendor/htmx.min.js"></script>
   {% block head %}{% endblock %}
 </head>
@@ -13,17 +13,18 @@
   <header class="top">
     <a class="brand" href="/">PRAMAAN</a>
     {% if case %}
-    <span class="case" title="{{ case.name }}">{{ case.case_id }} · {{ case.name }}</span>
+    {% set c = '/cases/' ~ case.case_id %}
+    <span class="case" title="{{ case.name }} · case {{ case.case_id }}"><b>{{ case.name }}</b></span>
+    <a class="runinfo{{ ' on' if step == 'progress' }}" href="{{ c }}/progress">run info</a>
     <nav class="steps">
-      {% set c = '/cases/' ~ case.case_id %}
-      <a href="/" class="{{ 'on' if step == 'upload' }}"><b>1</b>Upload</a>
-      <a href="{{ c }}/progress" class="{{ 'on' if step == 'progress' }}"><b>2</b>Progress</a>
-      <a href="{{ c }}/coverage" class="{{ 'on' if step == 'coverage' }}"><b>3</b>Coverage</a>
-      <a href="{{ c }}/self-check" class="{{ 'on' if step == 'self' }}"><b>4</b>Self-check</a>
-      <a href="{{ c }}/findings" class="{{ 'on' if step == 'findings' }}"><b>5</b>Findings</a>
-      <a href="{{ c }}/review" class="{{ 'on' if step == 'evidence' }}"><b>6</b>Evidence</a>
-      <a href="{{ c }}/export" class="{{ 'on' if step == 'export' }}"><b>7</b>Export</a>
+      <span class="grp">Review</span>
+      <a href="{{ c }}/coverage" class="{{ 'on' if step == 'coverage' }}">Coverage</a>
+      <a href="{{ c }}/self-check" class="{{ 'on' if step == 'self' }}">Self-check</a>
+      <a href="{{ c }}/findings" class="{{ 'on' if step == 'findings' }}">Findings</a>
+      <a href="{{ c }}/review" class="{{ 'on' if step == 'evidence' }}">Evidence</a>
+      <a href="{{ c }}/export" class="{{ 'on' if step == 'export' }}">Export</a>
       <span class="sep"></span>
+      <span class="grp">Exhibits</span>
       <a href="{{ c }}/ribbon" class="{{ 'on' if step == 'ribbon' }}">Ribbon</a>
       <a href="{{ c }}/profile" class="{{ 'on' if step == 'profile' }}">Profile</a>
       <a href="{{ c }}/superelevation" class="{{ 'on' if step == 'se' }}">Superelevation</a>

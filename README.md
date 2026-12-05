@@ -5,12 +5,21 @@ Plan: `PRAMAAN_BUILD_PLAN.md`. Evidence base: `docs/PHASE0_AUDIT.md`.
 
 `samples/` (the NHAI material) is gitignored and must never be committed.
 
-## Setup
+## Run it
+
+You need Python 3.12 or newer (built and tested on 3.14) and the NHAI sample files in `samples/`. Run these
+from the repository root, in Windows PowerShell or cmd:
 
 ```
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m app.cli ingest --case NH753B --name "NH-753B Netrang-Sagbara" samples
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
 ```
+
+Then open http://127.0.0.1:8000/cases/NH753B/coverage. The ingest step reads all 15 documents and runs every
+check. It takes about 4 minutes and writes `data/pramaan.db`. Run it once: the server only reads the database.
+On macOS or Linux, use `.venv/bin/python` in place of `.venv\Scripts\python`.
 
 ## Day 1 — skeleton, workbook, canonical model
 

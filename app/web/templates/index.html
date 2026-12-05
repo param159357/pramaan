@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% block title %}PRAMAAN — upload a DPR{% endblock %}
 {% block body %}
-<div class="phead"><h1><span class="stepno">1</span> Upload the DPR</h1></div>
+<div class="phead"><h1>Upload the DPR</h1></div>
 <form id="up" method="post" action="/upload" enctype="multipart/form-data">
+  <p class="casename"><label for="cname">Case name</label>
+    <input type="text" id="cname" size="44" placeholder="e.g. NH-753B Netrang-Sagbara">
+    <span class="small muted">left empty, the dropped folder's name is used</span></p>
   <label class="drop" id="drop" for="pick">
     <div class="big">Drop the DPR folder here</div>
     <div class="muted">or click to choose it · every {{ accepted|join(', ') }} file inside is read; anything else is listed and skipped</div>
@@ -37,6 +40,7 @@
     do { batch = await new Promise(r => rd.readEntries(r)); for (const e of batch) await walk(e, out); } while (batch.length);
   }
   function send(files, folder) {
+    folder = document.getElementById('cname').value.trim() || folder;
     const keep = files.filter(ok), skip = files.filter(f => !ok(f));
     if (!keep.length) { list.textContent = 'Nothing readable in that folder.'; return; }
     list.innerHTML = `Uploading ${keep.length} files from <b>${folder}</b>` + (skip.length ? ` · skipped ${skip.length}: ${skip.map(f => f.name).join(', ')}` : '');

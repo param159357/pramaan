@@ -23,6 +23,20 @@ mimetypes.add_type("text/javascript", ".mjs")  # Windows registry often maps .mj
 templates = Jinja2Templates(directory=str(WEB / "templates"))
 templates.env.filters["ch"] = format_chainage
 templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else []
+# figures inside running text: Rs amounts, chainages, Sheet!A1 cells, then bare numbers (not ids like IRC:SP:84,
+# R-06, p51 or 2-lane). Runs on escaped text, so '#' and '&' are excluded to leave entities like &#39; alone.
+_FIGURE = re.compile(r"Rs\.?\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:Cr|crore|lakh)\b)?"
+                     r"|(?<![\w.])\d{1,3}\+\d{3}(?:\.\d+)?"
+                     r"|\b[A-Z][\w()-]*!\$?[A-Z]{1,3}\$?\d+\b"
+                     r"|(?<![\w:./+#&-])\d[\d,]*(?:\.\d+)?%?(?![\w-])")
+
+
+def monofy(text) -> "Markup":
+    from markupsafe import Markup, escape
+    return Markup(_FIGURE.sub(lambda m: f'<span class="fig">{m.group(0)}</span>', str(escape(text or ""))))
+
+
+templates.env.filters["monofy"] = monofy
 templates.env.globals["decisions"] = {"accept": "Accepted", "reject": "Rejected", "ask": "Asked consultant"}
 templates.env.globals["families"] = {"reconciliation": "Reconciliation", "technical": "Technical",
                                      "internal": "Internal consistency", "completeness": "Completeness",

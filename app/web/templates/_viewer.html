@@ -20,6 +20,7 @@
   {% endif %}
 </div>
 {% if kind == 'pdf' %}
+  {% if not ev.bbox %}<div class="nobox">Page cited, no box — locate the value{% if ev.value %} “{{ ev.value|truncate(90) }}”{% endif %} on the page.</div>{% endif %}
   <div class="pdfview" data-src="/docs/{{ d.doc_id }}/file.pdf" data-page="{{ ev.page_no }}" {% if ev.bbox %}data-bbox="{{ ev.bbox }}"{% endif %}
        data-png="/docs/{{ d.doc_id }}/page/{{ ev.page_no }}.png?zoom=3" data-thumb="/docs/{{ d.doc_id }}/page/{{ ev.page_no }}.png?zoom=1">
     <div class="loading">Opening {{ d.filename }}, page {{ ev.page_no }}…</div>

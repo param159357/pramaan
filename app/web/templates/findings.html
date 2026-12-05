@@ -2,20 +2,20 @@
 {% block title %}Findings — {{ case.name }}{% endblock %}
 {% block body %}
 <div class="phead">
-  <h1><span class="stepno">5</span> Findings <small class="muted">{{ items|length }} · in the order to verify them</small></h1>
-  <span class="small muted">{% for s in severities %}<span class="sev {{ s }}" style="min-width:0">{{ counts[s] }} {{ s }}</span> {% endfor %}</span>
+  <h1>Findings <small class="muted">{{ items|length }} · in the order to verify them</small></h1>
+  <span class="sevcounts">{% for s in severities %}<span class="sevn {{ s }}"><b>{{ counts[s] }}</b> {{ s }}</span>{% endfor %}</span>
   <span class="right small muted">{{ reviewed }} of {{ items|length }} reviewed · <a class="btn" href="/cases/{{ case.case_id }}/review">Start review →</a></span>
 </div>
 <form class="filters" hx-get="/cases/{{ case.case_id }}/findings" hx-target="#rows" hx-select="#rows" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change">
   <label>Severity
     <input type="hidden" name="sev" value="">{# sent even when every box is unchecked, so "none" filters to none rather than all #}
     <span class="chipset">{% for s in severities %}
-      <input type="checkbox" id="sv-{{ s }}" name="sev" value="{{ s }}" {{ 'checked' if not sev or s in sev }}><label for="sv-{{ s }}" class="sev {{ s }}" style="min-width:0">{{ s }}</label>
+      <input type="checkbox" id="sv-{{ s }}" name="sev" value="{{ s }}" {{ 'checked' if not sev or s in sev }}><label for="sv-{{ s }}" class="sevn {{ s }}">{{ s }}</label>
     {% endfor %}</span>
   </label>
   <label>Document <select name="doc"><option value="">all</option>{% for d in all_docs %}<option {{ 'selected' if d == doc }}>{{ d }}</option>{% endfor %}</select></label>
   <label>Check family <select name="fam"><option value="">all</option>{% for f in all_fams %}<option value="{{ f }}" {{ 'selected' if f == fam }}>{{ families.get(f, f) }}</option>{% endfor %}</select></label>
-  <span class="muted">Order: severity band → least certain first → least effort to open first. The two axes are sorted, never multiplied.</span>
 </form>
+<p class="hint">Order: severity band → least certain first → least effort to open first. The two axes are sorted, never multiplied. Confidence is shown only where it is below 1.00.</p>
 {% include "_findings_rows.html" %}
 {% endblock %}

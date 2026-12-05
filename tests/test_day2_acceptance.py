@@ -111,7 +111,7 @@ def test_r01_on_screen(env):
     client, case_id, con = env
     listing = page(client, f"/cases/{case_id}/findings")
     [o] = obs(con, case_id, "R-01")
-    assert o["title"] in listing and "CRITICAL" in listing
+    assert o["title"] in re.sub(r"<[^>]+>", "", listing) and "CRITICAL" in listing
     detail = page(client, f"/cases/{case_id}/findings/{o['obs_id']}")
     for text in ("0 of 127", "127 of 127", "62%", "136+100", "TCS-4 (135+320–136+300)", "DESIGN",
                  "TCS Schedule!B7", "p.2"):
@@ -135,7 +135,7 @@ def test_i02_total_project_cost_formula(env):
 def test_i02_on_screen(env):
     client, case_id, con = env
     [o] = obs(con, case_id, "I-02", like="Printed formula (B+C+D+E) gives%RECAP (HAM)")
-    assert o["title"] in page(client, f"/cases/{case_id}/findings")
+    assert o["title"] in re.sub(r"<[^>]+>", "", page(client, f"/cases/{case_id}/findings"))
     detail = page(client, f"/cases/{case_id}/findings/{o['obs_id']}")
     for text in ("Total Project Cost (B+C+D+E):", "Rs 2,244.20 Cr", "Rs 1,252.58 Cr", "RECAP (HAM)!C45",
                  "Total Estimated Civil Construction Cost with GST"):

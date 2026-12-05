@@ -60,9 +60,12 @@ def cmd_ingest(args) -> int:
     if not srcs:
         print("nothing to ingest", file=sys.stderr)
         return 2
-    case_id = args.case or store.create_case(con, args.name or srcs[0].stem)
+    # the case is named for the project: --name, else the folder that was ingested, else the first file
+    folders = [Path(f).resolve() for f in args.files if Path(f).is_dir()]
+    name = args.name or (folders[0].name if folders else srcs[0].stem)
+    case_id = args.case or store.create_case(con, name)
     if args.case and not con.execute("SELECT 1 FROM cases WHERE case_id=?", (case_id,)).fetchone():
-        store.create_case(con, args.name or srcs[0].stem, case_id=case_id)
+        store.create_case(con, name, case_id=case_id)
     dest_dir = config.UPLOAD_DIR / case_id
     dest_dir.mkdir(parents=True, exist_ok=True)
     print(f"case {case_id}")

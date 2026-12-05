@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Export — {{ case.name }}{% endblock %}
 {% block body %}
-<div class="phead"><h1><span class="stepno">7</span> Export</h1>
+<div class="phead"><h1>Export</h1>
   <span class="muted small">{{ items|length }} findings · {{ decided.accept }} accepted · {{ decided.reject }} rejected · {{ decided.ask }} asked of the consultant · {{ items|length - decided.values()|sum }} not yet reviewed</span></div>
 <div class="grid2" style="max-width:1100px">
   <div class="box pad">

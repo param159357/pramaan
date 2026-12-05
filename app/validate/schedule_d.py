@@ -70,8 +70,13 @@ def _bbox(path: str | None, page_no: int, needle: str) -> str | None:
 
 
 def _quote_ev(p: dict, quote: str, needle: str | None, note: str) -> dict:
+    # box the whole quoted clause where the page has it, so the box covers every line the quote spans;
+    # the defining phrase alone is the fallback
+    bbox = _bbox(p.get("path"), p["page_no"], quote) if quote else None
+    if not bbox and needle:
+        bbox = _bbox(p.get("path"), p["page_no"], needle)
     return dict(doc_id=p["doc_id"], doc=p["doc"], page_no=p["page_no"], value=quote, note=note,
-                bbox=_bbox(p.get("path"), p["page_no"], needle) if needle else None, confidence=1.0)
+                bbox=bbox, confidence=1.0)
 
 
 def _fmt(m: float) -> str:
