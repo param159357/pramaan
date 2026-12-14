@@ -113,6 +113,24 @@ def _grid(table) -> list[list[_GCell]]:
     return out
 
 
+TWO_CH_RE = re.compile(r"^(" + CH_TOKEN + r")\s+(" + CH_TOKEN + r")$")
+TO_HEADER_RE = re.compile(r"(?i)(?:^|/ )To$")
+
+
+def _split_from_to(rec: Record, headers: dict[int, str]) -> None:
+    """A From cell holding two chainages, stacked over two lines of one cell, with its To cell empty: the second
+    chainage is the To."""
+    for j, name in headers.items():
+        nxt = headers.get(j + 1)
+        c = rec.cells.get(name)
+        if c is None or nxt is None or nxt in rec.cells or not TO_HEADER_RE.search(nxt):
+            continue
+        m = TWO_CH_RE.match(str(c.value))
+        if m:
+            rec.cells[name] = Cell(c.row, c.col, m.group(1), c.page, c.bbox)
+            rec.cells[nxt] = Cell(c.row, j + 1, m.group(2), c.page, c.bbox)
+
+
 def _is_data_row(cells: list[_GCell]) -> bool:
     return len(cells) >= 2 and any(is_numeric_token(c.text) for c in cells)
 
@@ -218,6 +236,7 @@ def _append_rows(t: Table, data_rows: list[list[_GCell]], cols, page_no: int) ->
                                         max(old.bbox[2], c.bbox[2]), max(old.bbox[3], c.bbox[3])))
             else:
                 rec.cells[name] = Cell(r_no, j + 1, c.text, page_no, c.bbox)
+        _split_from_to(rec, t.headers)
         texts = [str(c.value) for c in rec.cells.values() if not is_numeric_token(str(c.value))]
         if any(TOTAL_RE.match(s) for s in texts):
             rec.kind = "total"

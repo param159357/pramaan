@@ -106,3 +106,61 @@ def test_curve_report_gap_says_which_gap():
     assert "not recognised" in curve_report_gap(con, "c")
     con.execute("INSERT INTO assertions VALUES ('c', 'HORIZONTAL_CURVE', 'radius', 'r1')")
     assert curve_report_gap(con, "c") is None
+
+
+# ---- A2-fresh reader fixes (docs/MUTATION.md, 'A2-fresh'): formats the A2 fixes were not built from ---------
+
+def test_numeric_dates_day_first():
+    # Y15: '24/04/2026' read as the same date the words '24th April 2026' give
+    from app.model.normalise import DATE_NUMERIC, date_text
+    for s in ("24/04/2026", "24.04.2026", "24-04-2026"):
+        assert date_text(*re.fullmatch(DATE_NUMERIC, s).groups()) == "24 April 2026"
+    assert date_text("24", "13", "2026") is None                   # no 13th month: not a date
+    assert date_text("24", "April", "2026") == "24 April 2026"
+
+
+def test_i19_reads_a_date_in_figures():
+    from app.validate.internal import DATE_TXT
+    m = DATE_TXT.search("The axle load survey was carried out over a 24-hour period on 24/04/2026, and")
+    assert m and m.groups()[3:] == ("24", "04", "2026")
+
+
+def test_from_and_to_stacked_in_one_cell_are_split():
+    # Y02: From and To printed on two lines of one cell; the To cell empty
+    from app.ingest.pdf import _split_from_to
+    from app.ingest.workbook import Cell, Record
+    headers = {1: "Sr. No.", 2: "Chainage (km) / From", 3: "Chainage (km) / To", 4: "Length (m)"}
+    rec = Record(row_no=3, kind="data", group=None, cells={
+        "Sr. No.": Cell(3, 1, "3", 14), "Chainage (km) / From": Cell(3, 2, "118+850 119+210", 14),
+        "Length (m)": Cell(3, 4, "350", 14)})
+    _split_from_to(rec, headers)
+    assert rec.cells["Chainage (km) / From"].value == "118+850" and rec.cells["Chainage (km) / To"].value == "119+210"
+    rec2 = Record(row_no=4, kind="data", group=None, cells={         # a To already there: nothing moves
+        "Chainage (km) / From": Cell(4, 2, "119+200 119+570", 14), "Chainage (km) / To": Cell(4, 3, "119+570", 14)})
+    _split_from_to(rec2, headers)
+    assert rec2.cells["Chainage (km) / From"].value == "119+200 119+570"
+
+
+def test_hip_label_and_value_with_a_gap_are_one_field():
+    # Y10: 'e(%) =' and '9.0' set as two spans on one (rotated) line
+    from app.drawings.hip import join_split_fields
+    from app.drawings.vector import Span
+    label = Span("e(%) =", (584.0, 491.7, 588.5, 505.0), (0, 1), 4.4)
+    value = Span("9.0", (584.0, 521.0, 588.5, 527.8), (0, 1), 4.4)
+    other = Span("9.0", (600.0, 521.0, 604.5, 527.8), (0, 1), 4.4)          # another line: not joined
+    got = join_split_fields([label, other, value])
+    assert [s.text for s in got] == ["e(%) = 9.0", "9.0"]
+    far = Span("9.0", (584.0, 560.0, 588.5, 566.8), (0, 1), 4.4)             # 55 pt past: not its value
+    assert [s.text for s in join_split_fields([label, far])] == ["e(%) =", "9.0"]
+
+
+def test_renamed_rate_analysis_sheet_found_by_its_headers():
+    # Y11: 'RA' renamed 'Rate Analysis'
+    from app.ingest.load import _by_signature
+    from app.ingest.workbook import SheetProfile, Table
+    t = Table(table_id="c:Rate Analysis:T1", sheet="Rate Analysis", header_rows=[2],
+              headers={1: "ITEM NO", 2: "ITEM", 3: "RATE", 4: "UNIT", 8: "RATE [+1]"})
+    p = SheetProfile(sheet="Rate Analysis", index=4, max_row=172, max_col=8, tables=[t])
+    assert {k: v.sheet for k, v in _by_signature([p]).items()} == {"Rate Analysis": "RA"}
+    q = SheetProfile(sheet="RA", index=4, max_row=172, max_col=8, tables=[t])      # its own name present: no rename
+    assert _by_signature([p, q]) == {}

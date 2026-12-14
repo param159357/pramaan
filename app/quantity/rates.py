@@ -32,8 +32,9 @@ def norm_ref(v) -> str | None:
 def ra_rates(con, case_id: str) -> dict[str, Rate]:
     labels = doc_labels(con, case_id)
     recs: dict[str, dict[str, dict]] = {}
-    for a in con.execute("SELECT * FROM assertions WHERE case_id=? AND entity_type='RATE_ITEM' AND sheet=?"
-                         " ORDER BY row_no", (case_id, RA_SHEET)):
+    # by entity type, not sheet name: the RA sheet is recognised by its headers if it is renamed (load.SPECS)
+    for a in con.execute("SELECT * FROM assertions WHERE case_id=? AND entity_type='RATE_ITEM'"
+                         " ORDER BY row_no", (case_id,)):
         a = dict(a)
         a["doc"] = labels.get(a["doc_id"], a["doc_id"])
         recs.setdefault(a["record_id"], {})[a["attribute"]] = a

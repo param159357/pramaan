@@ -190,10 +190,15 @@ def test_fp2_no_vertical_clearance_findings_in_schedule_b(case):
 # ---- FN-3: the span parser that skipped the one wrong row ---------------------------------------
 #   '3 x 35.35' on a single line was missed -- and that was the row that was wrong
 
-def test_fn3_span_arithmetic_finds_106_06(case):
+def test_fn3_span_arithmetic_reads_the_106_06_row(case):
+    # FN-3 was a reader failure: '3 x 35.35 106.06' on one line was never read. The row is read now (23 rows, the
+    # 22 others plus this one). Adjudicated 08 Dec 2026: 106.06 is 3 × 25 m at 45° skew = 106.066 m (Cost Estimate
+    # 'Bridge' sheet: 3 × 25, slab area 2,709.987 m² / 25.55 m deck) cut to 2 dp, as 35.35 is 35.355 — a rounding
+    # artefact, so the row passes. A real gap on the same row is still a finding (tests/test_internal.py).
     con, case_id = case
     if not check_ran(con, case_id, "I-10"):
         pytest.xfail("NOT_IMPLEMENTED: no I-10 (span arithmetic) check in the code")
-    f = find_finding(con, case_id, "I-10")
-    assert f is not None                                      # 106.05 vs printed 106.06
-    assert "106.05" in f["title"] + f["summary"] and "106.06" in f["title"] + f["summary"]
+    assert find_finding(con, case_id, "I-10") is None
+    row = con.execute("SELECT title FROM observations WHERE case_id=? AND check_id='I-10' AND status='pass'",
+                      (case_id,)).fetchone()
+    assert row is not None and "all 23 rows" in row[0]

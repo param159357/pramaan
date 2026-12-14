@@ -243,7 +243,7 @@ def p15(q: QuantityResult, con, case_id: str) -> list[Observation]:
     # RA carries a second RATE column (H); the abstract follows the first (C)
     alt = [a for a in con.execute("SELECT COUNT(*) n, SUM(CASE WHEN r.value_norm<>h.value_norm THEN 1 ELSE 0 END) d"
                                   " FROM assertions r JOIN assertions h ON h.record_id=r.record_id AND h.attribute"
-                                  "='rate_alt' WHERE r.case_id=? AND r.sheet='RA' AND r.attribute='rate'",
+                                  "='rate_alt' WHERE r.case_id=? AND r.entity_type='RATE_ITEM' AND r.attribute='rate'",
                                   (case_id,))][0]
     detail = dict(rows_checked=n_rows, row_errors=[dict(item=i, row=r.row_no, code=r.code, stated=s, computed=c)
                                                    for i, r, s, c in bad_rows],

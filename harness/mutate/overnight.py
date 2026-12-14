@@ -38,7 +38,7 @@ from pathlib import Path
 from app import config
 
 from harness.mutate import apply30
-from harness.mutate.catalogue30 import CATALOGUE, FORMAT, NULLS, Cell, M, PdfSpan
+from harness.mutate.catalogue30 import CATALOGUE, FORMAT, FRESH, NULLS, Cell, M, PdfSpan
 
 CASE = "NH753B"
 RUN_DIR = config.ROOT / "data" / "mutation_run"        # gitignored: results carry finding text from the DPR
@@ -367,6 +367,25 @@ FIX_NOTES = {
     "X14": ("'1900,00' stored as text", "`parse_number` reads a decimal comma"),
     "X15": ("HIP field pattern was case-sensitive", "`FIELD_RE` labels read in any case"),
 }
+# A2-fresh, first run → after the reader fixes: where each missed value was lost and what fixed it
+FRESH_FIX_NOTES = {
+    "Y02": ("From and To stacked in one cell both landed in the From column; the To cell was empty",
+            "`_split_from_to`: a From cell holding two chainages, with its To cell empty, gives the second to To"),
+    "Y09": ("the wider 'Km 120.210' was overprinted on the Length cell's '630' (glyphs overlap, x 217–228): a defect "
+            "of this mutation, not of the reader; no reader can part overprinted digits",
+            "not fixed: the mutation is left as built and counted as a miss. A whole-word rebuild of rows cut at a grid "
+            "line was tried and dropped: on the real samples it rewrote 300+ rows whose touching cells pdfplumber "
+            "merges into one word, and moved 14 observations"),
+    "Y10": ("'e(%) =' and '9.0' were two spans; the field had no value and the value no label",
+            "`join_split_fields`: a label-only span takes the next bare value on its line within 10 × the font size"),
+    "Y11": ("workbook sheets were matched by name only; 'Rate Analysis' matched no spec, so no RA rate was read",
+            "`SheetSpec.signature`: a spec whose sheet is absent goes to the one sheet whose headers match; rate "
+            "lookups key on entity type, not the sheet name"),
+    "Y15": ("I-19 read dates in words only ('22nd April 2026'); '24/04/2026' matched nothing",
+            "`DATE_NUMERIC` + `date_text` in normalise.py: day-first dates in figures (/ . -)"),
+    "Y07": ("P-04 prints the next PVI's grade in, not the grade out this mutation changed: missed in B as well",
+            "not fixed: a defect of the mutation's choice of cell; left as built"),
+}
 HEADER_CHECKS = {
     "H1": "'Radius' → 'Curve Radius (m)' (a synonym), radius unchanged",
     "H2": "'Radius' → 'Rad' (unrecognisable), radius unchanged",
@@ -391,6 +410,79 @@ def _base_line(r: dict | None, label: str) -> str | None:
     return (f"- **{label}:** {c.get('finding', 0)} findings, {c.get('pass', 0)} passing, {c.get('unevaluable', 0)} not "
             f"evaluable, {c.get('note', 0)} notes; {r.get('seconds', 0) // 60} min from an empty database"
             + (f"; failed documents: {r['failed_documents']}" if r.get("failed_documents") else "") + ".")
+
+
+def fresh_section(A: dict, B: dict, meta: dict) -> list[str]:
+    """A2-fresh: 15 format mutations built after the reader fixes, none repeating an X01–X15 format."""
+    if not any(m.id in A or m.id in B for m in FRESH):
+        return []
+    n = len(FRESH)
+    xa = sum(1 for m in FRESH if A.get(m.id, {}).get("detected"))
+    xb = sum(1 for m in FRESH if B.get(m.id, {}).get("detected"))
+    debt = [m for m in FRESH if m.id in A and B.get(m.id, {}).get("detected") and not A[m.id].get("detected")]
+    both = [m for m in FRESH if m.id in A and m.id in B and not A[m.id].get("detected") and not B[m.id].get("detected")]
+    ran = sum(1 for m in FRESH if m.id in A)
+    old_a2 = sum(1 for m in FORMAT if A.get(m.id, {}).get("detected"))
+    bf = RUN_DIR / "fresh_before.json"
+    before = json.loads(bf.read_text(encoding="utf-8")) if bf.exists() else None
+    L = ["## A2-fresh — the generalisation test", "",
+         (f"First run {before['finished']}, commit `{before['commit']}`, own baseline, **before any reader change**; "
+          f"after the reader fixes, run again {meta.get('finished', '?')}, commit `{meta.get('commit', '?')}`. "
+          if before else
+          f"Run {meta.get('finished', '?')}, commit `{meta.get('commit', '?')}`, own baseline, **before any reader "
+          "change**. ") + "Fifteen new format mutations, each a format none of X01–X15 used (no two-line number, 'Rs.', unit in "
+         "the cell, renamed header, merged value cell, footnote mark, continuation page, turned line, blank row, "
+         "'136.320', capitals, thousands separator, decimal comma, split table or bold). The value changes are the same "
+         "kind as A1; the format is the test. Same rule as A2: a catch must cite the new value.", "",
+         "```",
+         f"A2       (old 15; the reader fixes were built from them)  detected {old_a2:>2} / {len(FORMAT)}",
+         f"A2-fresh (15 new formats, end to end)                    detected {xa:>2} / {n}"
+         + (f"   ({ran} of {n} run)" if ran < n else ""),
+         f"Suite B on the same 15 (logic only)                      detected {xb:>2} / {n}",
+         f"TRUE EXTRACTION DEBT = ({n} − {xa}) / {n} = {100 * (n - xa) / n:.1f} %",
+         f"   lost by the reader (caught in B, missed in A):  {len(debt)} / {n}",
+         f"   not caught even in B:                           {len(both)} / {n}",
+         "```", ""]
+    if before:
+        ba = sum(before["a"].values())
+        L[-1:-1] = []
+        L += ["```",
+              f"before reader fixes (commit {before['commit']}):  A2-fresh {ba:>2}/{n}   true extraction debt "
+              f"({n} − {ba}) / {n} = {100 * (n - ba) / n:.1f} %",
+              f"after reader fixes  (commit {meta.get('commit', '?')}):  A2-fresh {xa:>2}/{n}   true extraction debt "
+              f"({n} − {xa}) / {n} = {100 * (n - xa) / n:.1f} %",
+              "```", "",
+              "**The before-number is the generalisation score.** The after-number measures the reader on fifteen "
+              "cases it has now been shown — like A2's 15/15, a regression floor. The next honest test is a third set.",
+              "",
+              "| ID | Format | Before | After | Where the value was lost | Fix |", "|---|---|---|---|---|---|"]
+        for m in FRESH:
+            lost, fix = FRESH_FIX_NOTES.get(m.id, ("—", "—"))
+            L.append(f"| {m.id} | {m.kind} | {'detected' if before['a'].get(m.id) else 'missed'} | {_yn(A.get(m.id))} "
+                     f"| {lost} | {fix} |")
+        L.append("")
+    if debt:
+        L += ["**Lost by the reader (caught in B, missed end to end):** "
+              + ", ".join(f"{m.id} ({m.kind})" for m in debt) + ".", ""]
+    if both:
+        L += ["**Missed in both suites:** " + ", ".join(f"{m.id} ({m.kind})" for m in both)
+              + " — the target check does not cite this value even when handed it, so this miss is in the mutation's "
+                "choice of cell or the check's output, not the reader. Counted as a miss all the same: the mutation "
+                "was not changed after its result was seen.", ""]
+    _table(L, FRESH, A, B, "A2-fresh")
+    if meta.get("samples_untouched") is not None:
+        L += [f"- samples/ untouched (A2-fresh run): SHA-256 of all {meta.get('n_samples', '?')} files before and after "
+              f"{'identical' if meta['samples_untouched'] else 'DIFFER — investigate'}.",
+              f"- A2-fresh run: wall time {meta.get('seconds', 0) / 3600:.1f} h with {meta.get('workers', '?')} Suite A "
+              f"workers; a Suite A run took {meta.get('a_median_min', '?')} min (median)."]
+    bl = _base_line(A.get("baseline-fresh"), f"Baseline for A2-fresh (commit {meta.get('commit', '?')})")
+    if bl:
+        L.append(bl)
+    bn = B.get("B-null-fresh")
+    if bn:
+        L.append(f"- Suite B null (A2-fresh baseline): report {'identical' if bn.get('identical') else 'DIFFERS'}.")
+    L.append("")
+    return L
 
 
 def write_report(metas: dict) -> str:
@@ -418,6 +510,9 @@ def write_report(metas: dict) -> str:
     before = json.loads(bf.read_text(encoding="utf-8")) if bf.exists() else None
     header = json.loads(hf.read_text(encoding="utf-8")) if hf.exists() else {}
     b_x2 = sum(before["a2"].values()) if before else None
+    ff = RUN_DIR / "fresh_before.json"
+    fresh_before = json.loads(ff.read_text(encoding="utf-8")) if ff.exists() else None
+    fb_a = sum(fresh_before["a"].values()) if fresh_before else det(A, FRESH)
     b_y = (before["b1"] + sum(before["b2"].values())) if before else None
     L = [
         "# PRAMAAN — Mutation testing",
@@ -442,6 +537,12 @@ def write_report(metas: dict) -> str:
         f"Suite A2 format  (end-to-end)  detected {x2:>2} / {n2}{note(A, FORMAT)}",
         f"Suite B          (logic only)  detected {y:>2} / {n}   (value {y1}/{n1}, format {y2}/{n2})",
         f"EXTRACTION DEBT  ({y} − {x1} − {x2}) / {n} = {100 * (y - x1 - x2) / n:.1f} percentage points",
+        *([f"Suite A2-fresh   (end-to-end)  detected {fb_a:>2} / {len(FRESH)}   (15 new formats, measured "
+           f"before any reader change)",
+           f"TRUE EXTRACTION DEBT  ({len(FRESH)} − {fb_a}) / {len(FRESH)} = {100 * (len(FRESH) - fb_a) / len(FRESH):.1f} %"]
+          + ([f"A2-fresh after the reader fixes it led to: {det(A, FRESH)} / {len(FRESH)}   (a regression floor, "
+              f"not a generalisation score)"] if fresh_before else [])
+          if any(m.id in A for m in FRESH) else []),
         "```",
         *([
             "",
@@ -479,6 +580,7 @@ def write_report(metas: dict) -> str:
     if both_miss:
         L += ["**Missed in both suites:** " + ", ".join(m.id for m in both_miss) + " — the check does not report "
               "this defect even when handed the value.", ""]
+    L += fresh_section(A, B, metas.get("fresh", {}))
     L += ["## A2 — format mutations", ""]
     if before:
         L += ["### Measured, traced, fixed, measured again", "",
@@ -490,8 +592,8 @@ def write_report(metas: dict) -> str:
               "**Read the after-number with this in mind:** the fixes were found *from* these fifteen mutations, so the "
               "second run measures the reader on cases it has now been shown. The fixes are general — one number "
               "parser, one set of chainage patterns, header synonyms, case-insensitive labels, line and page joins — "
-              "but the honest test of that is a fresh set of format mutations the fixes were not built from. Until "
-              "that runs, the after-number is a regression floor, not a generalisation score.", "",
+              "but the honest test of that is a fresh set of format mutations the fixes were not built from. That "
+              "set is A2-fresh, above: its score is the generalisation number; 15/15 here is a regression floor.", "",
               "| ID | Format | Before | After | Where the value was lost | Fix |",
               "|---|---|---|---|---|---|"]
         for m in FORMAT:
@@ -594,6 +696,7 @@ def write_report(metas: dict) -> str:
           "## Reproduce", "", "```",
           ".venv\\Scripts\\python -m harness.mutate.overnight --catalogue value",
           ".venv\\Scripts\\python -m harness.mutate.overnight --catalogue format",
+          ".venv\\Scripts\\python -m harness.mutate.overnight --catalogue fresh",
           "```", "",
           "Needs `samples/` (gitignored). Results are kept in `data/mutation_run/results.jsonl` (gitignored: they "
           "carry finding text from the DPR).", ""]
@@ -602,7 +705,7 @@ def write_report(metas: dict) -> str:
 
 def _metas() -> dict:
     out = {}
-    for k, name in (("value", "meta.json"), ("format", "meta_format.json")):
+    for k, name in (("value", "meta.json"), ("format", "meta_format.json"), ("fresh", "meta_fresh.json")):
         f = RUN_DIR / name
         out[k] = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     return out
@@ -617,10 +720,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--fresh", action="store_true", help="discard stored results first")
     ap.add_argument("--report-only", action="store_true")
     ap.add_argument("--samples", default=str(config.SAMPLES_DIR))
-    ap.add_argument("--catalogue", choices=("value", "format"), default="value",
-                    help="value: the 30 value mutations (A1); format: the 15 format mutations (A2), own baseline")
+    ap.add_argument("--catalogue", choices=("value", "format", "fresh"), default="value",
+                    help="value: the 30 value mutations (A1); format: the 15 format mutations (A2), own baseline; "
+                         "fresh: 15 new format mutations (A2-fresh), own baseline")
     args = ap.parse_args(argv)
-    meta_path = RUN_DIR / ("meta_format.json" if args.catalogue == "format" else "meta.json")
+    meta_path = RUN_DIR / {"format": "meta_format.json", "fresh": "meta_fresh.json"}.get(args.catalogue, "meta.json")
     if args.report_only:
         OUT.write_text(write_report(_metas()), encoding="utf-8")
         print(f"wrote {OUT}")
@@ -632,10 +736,11 @@ def main(argv: list[str] | None = None) -> int:
     t0 = time.time()
     before = digests(samples)
     log(f"samples/: {len(before)} files hashed; commit {_git()}; python {PY}")
-    fmt = args.catalogue == "format"
-    cat = [m for m in (FORMAT if fmt else CATALOGUE) if not args.only or m.id in args.only]
-    sfx = "_format" if fmt else ""
-    base_id = "baseline" + ("-format" if fmt else "")
+    fmt = args.catalogue in ("format", "fresh")
+    pool_ = {"format": FORMAT, "fresh": FRESH}.get(args.catalogue, CATALOGUE)
+    cat = [m for m in pool_ if not args.only or m.id in args.only]
+    sfx = {"format": "_format", "fresh": "_fresh"}.get(args.catalogue, "")
+    base_id = "baseline" + {"format": "-format", "fresh": "-fresh"}.get(args.catalogue, "")
     base_dir = RUN_DIR / f"baseline_data{sfx}"
     base_json = RUN_DIR / f"baseline_report{sfx}.json"
     if base_json.exists() and (base_dir / "pramaan.db").exists() and not args.fresh:
@@ -658,7 +763,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.suite in ("both", "a"):
             futs = [pool.submit(suite_a_one, m, samples, base) for m in a_jobs]
         if args.suite in ("both", "b"):
-            suite_b(base_dir, base, samples, cat, "B-null" + ("-format" if fmt else ""))  # this thread, alongside A
+            suite_b(base_dir, base, samples, cat, "B-null" + {"format": "-format", "fresh": "-fresh"}.get(args.catalogue, ""))  # this thread, alongside A
         for f in futs:
             f.result()
     after = digests(samples)

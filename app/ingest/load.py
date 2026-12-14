@@ -31,6 +31,7 @@ class SheetSpec:
     id_cols: list[str] = field(default_factory=list)      # regexes for keyed local id parts
     side_entity: str | None = None          # entity type for side-block label/value pairs
     require_ch: bool = False                # point mode: skip rows with no chainage (e.g. tangents)
+    signature: list[str] = field(default_factory=list)    # header regexes that identify the sheet by content
 
 
 STRUCTURE_TYPE_COLS = [r"^Proposed Type of structure$", r"^Structure$", r"^Type of structure$"]
@@ -42,7 +43,8 @@ SPECS: dict[str, SheetSpec] = {s.sheet: s for s in [
     SheetSpec("MCW VOL", "point", "EARTHWORK_STATION", section="MCW",
               ch_col=[r"^Chainage$"], side_entity="SHEET_TOTAL"),
     # Item number alone is the identity: it is what the Abs-* sheets cite.
-    SheetSpec("RA", "keyed", "RATE_ITEM", id_cols=[r"^ITEM NO$"]),
+    SheetSpec("RA", "keyed", "RATE_ITEM", id_cols=[r"^ITEM NO$"],
+              signature=[r"(?i)^ITEM NO$", r"(?i)^ITEM$", r"(?i)^RATE$", r"(?i)^UNIT$"]),
     SheetSpec("RECAP (HAM)", "keyed", "COST_LINE", id_cols=[r"^Sr\. No\.$", r"^Description$"]),
     SheetSpec("RECAP (EPC)", "keyed", "COST_LINE", id_cols=[r"^Sr\. No\.$", r"^Description$"]),
     # Curve Report: one row per curve sub-entity; the PI station is the curve's chainage.
@@ -375,11 +377,27 @@ def records_from_tables(case_id: str, doc_id: str, tables: list[Table], extracto
     return out
 
 
+def _by_signature(profiles: list[SheetProfile]) -> dict[str, SheetSpec]:
+    """Sheets renamed away from their spec's name ('RA' → 'Rate Analysis'): a spec whose own sheet is absent is
+    given to the one sheet whose first table carries every header in its signature. Two candidates: neither."""
+    names = {p.sheet.strip() for p in profiles}
+    out: dict[str, SheetSpec] = {}
+    for spec in SPECS.values():
+        if not spec.signature or spec.sheet.strip() in names:
+            continue
+        hits = [p for p in profiles if p.tables and not (SPECS.get(p.sheet) or SPECS.get(p.sheet.strip()))
+                and all(any(re.search(rx, h) for h in p.tables[0].headers.values()) for rx in spec.signature)]
+        if len(hits) == 1:
+            out[hits[0].sheet] = spec
+    return out
+
+
 def load_records(case_id: str, doc_id: str, profiles: list[SheetProfile]) -> tuple[list[SourceRecord], list[str]]:
     recs: list[SourceRecord] = []
     loaded = []
+    renamed = _by_signature(profiles)
     for p in profiles:
-        spec = SPECS.get(p.sheet) or SPECS.get(p.sheet.strip())   # 'HCR Data ' has a trailing space
+        spec = SPECS.get(p.sheet) or SPECS.get(p.sheet.strip()) or renamed.get(p.sheet)   # 'HCR Data ' has a trailing space
         if not spec:
             continue
         got = records_from_sheet(case_id, doc_id, p, spec)

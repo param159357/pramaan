@@ -21,10 +21,10 @@ import itertools
 import re
 from decimal import Decimal
 
-from app.model.normalise import CH_ROW, DATE_DMY, DATE_ORDINAL, MONTHS
+from app.model.normalise import CH_ROW, DATE_DMY, DATE_NUMERIC, DATE_ORDINAL, MONTHS, date_text
 from app.observe import guidance as G
 from app.observe import priority as P
-from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation
+from app.observe.observation import FINDING, NOTE, PASS, UNEVALUABLE, Observation
 from app.validate.consistency import _docs, _pages, cell_ev, ch, col_letter, flat, fmt, page_ev, quote, workbook
 
 # every chainage this module reads sits in a table row after its serial number: the row fragment
@@ -67,8 +67,16 @@ def box_culvert_statements(text: str) -> list[dict]:
         elif mm := re.fullmatch(r"\s*=\s*(\d+)\s*Nos\.?.*", rest):
             out.append(dict(kind="existing", n=int(mm.group(1)), pos=s, line=m.group(0)))
         elif mm := re.fullmatch(r"\s*((?:(?:\d+|-)(?:\s*Nos\.?)?\s+){2,})(\d+)\s*Nos\.?\s*", rest):
-            parts = [int(x) for x in re.findall(r"\d+", mm.group(1))]
-            out.append(dict(kind="proposed", n=int(mm.group(2)), parts=parts, pos=s, line=m.group(0)))
+            tokens = re.findall(r"\d+|-", mm.group(1))
+            parts = [int(x) for x in tokens if x != "-"]
+            total = int(mm.group(2))
+            # 'Retain | Widening | Reconstruction | New | Total' (DPR Table 6-8): the total counts the structures
+            # that are kept as they are; the proposed count is the total less the retained column
+            if len(tokens) == 4 and re.search(r"(?i)\bRetain\b", text[max(0, s - 800):s]) and tokens[0] != "-":
+                out.append(dict(kind="proposed", n=total - int(tokens[0]), parts=parts, retained=int(tokens[0]),
+                                total_incl_retained=total, pos=s, line=m.group(0)))
+            else:
+                out.append(dict(kind="proposed", n=total, parts=parts, pos=s, line=m.group(0)))
         elif mm := re.fullmatch(r"\s*(\d+)\s*Nos\.?\s*", rest):
             out.append(dict(kind="proposed", n=int(mm.group(1)), pos=s, line=m.group(0)))
     return [x for x in out if x["n"] is not None]
@@ -99,6 +107,8 @@ def i04(con, case_id: str) -> list[Observation]:
                + "; ".join(f"{x['n']} in {where(x)} (“{flat(x['line'])}”)" for x in prop) + ". "
                + (f"The {parts['table']} total {parts['n']} is the sum of its own columns "
                   f"({' + '.join(map(str, parts['parts']))} = {sum(parts['parts'])}). " if parts and sum(parts['parts']) == parts['n'] else "")
+               + "".join(f"{x['table'] or 'p' + str(x['p']['page_no'])} prints a total of {x['total_incl_retained']} that "
+                         f"includes {x['retained']} retained; {x['n']} are proposed. " for x in prop if x.get("retained"))
                + (f"The existing count agrees wherever it is given ({', '.join(map(str, exist))}). " if len(exist) == 1 else "")
                + (f"Schedule B gives {', '.join(sorted({str(n) for _, n in sb}))} (p{sb[0][0]['page_no']}). " if sb else "")
                + "A culvert count drives the structure quantities and cost; the report should give one number.")
@@ -487,9 +497,16 @@ def span_tables(text: str, continued: bool = False) -> list[re.Match]:
 
 
 def span_ok(n: int, span: str, total: str) -> tuple[bool, Decimal]:
+    """N × span reproduces the printed total within the rounding of both printed figures.
+
+    The span is printed rounded too: a 25 m square span on a 45° skew is 35.355 m, printed 35.35, and
+    3 × 35.355 = 106.07 is printed 106.06 — a 1 cm gap that is the span's rounding, not an error. So the
+    tolerance is half a unit of the total's last digit plus N × half a unit of the span's.
+    """
     prod = n * Decimal(span)
-    half = Decimal(10) ** Decimal(total).as_tuple().exponent / 2
-    return abs(prod - Decimal(total)) <= half, prod
+    half_total = Decimal(10) ** Decimal(total).as_tuple().exponent / 2
+    half_span = Decimal(10) ** Decimal(span).as_tuple().exponent / 2
+    return abs(prod - Decimal(total)) <= half_total + n * half_span, prod
 
 
 def i10(con, case_id: str) -> list[Observation]:
@@ -517,8 +534,8 @@ def i10(con, case_id: str) -> list[Observation]:
     summary = (f"{rows} structure rows print a span arrangement and the total length beside it. {len(bad)} do not "
                f"multiply out: " + "; ".join(f"{b['p']['doc']} p{b['p']['page_no']} {fmt(b['ch'])}: {b['n']} × {b['span']} = "
                                              f"{b['computed']:.{dp(b)}f}, printed {b['printed']}" for b in bad)
-               + ". If the span is itself rounded (e.g. 35.353 m) the printed total may be right and the span wrong; "
-                 "either way the row does not reproduce, and the bridge length is quantity-bearing.")
+               + ". The gap is larger than the rounding of the printed span and total can explain; the bridge "
+                 "length is quantity-bearing.")
     return [Observation(
         check_id="I-10", family="internal", status=FINDING,
         title="Span arithmetic: " + "; ".join(f"{b['n']} × {b['span']} = {b['computed']:.{dp(b)}f}, printed {b['printed']} "
@@ -732,7 +749,8 @@ def i18(con, case_id: str) -> list[Observation]:
 
 # ---- I-19  One survey, two dates --------------------------------------------------------------------------
 
-DATE_TXT = re.compile(r"(?is)axle load survey.{0,400}?\bon\s+" + DATE_ORDINAL)
+# the date in words (22nd April 2026) or in figures, day first (22/04/2026, 22.04.2026, 22-04-2026)
+DATE_TXT = re.compile(r"(?is)axle load survey.{0,400}?\bon\s+(?:" + DATE_ORDINAL + "|" + DATE_NUMERIC + ")")
 DATE_SHEET = re.compile(r"AXLE LOAD SURVEY\s*\n?\s*Date\s*:\s*([0-9./&\- ]+?)\s+Road", re.I)
 
 
@@ -758,8 +776,10 @@ def i19(con, case_id: str) -> list[Observation]:
             for m in DATE_TXT.finditer(t):
                 if TOC_RE.search(m.group(0)):
                     continue
-                st.append(dict(p=p, date=f"{int(m.group(1))} {m.group(2).title()} {m.group(3)}",
-                               quote=quote(t, m.end() - 30, m.end(), 80)))
+                g = m.groups()
+                date = date_text(*(g[:3] if g[0] else g[3:]))
+                if date:
+                    st.append(dict(p=p, date=date, quote=quote(t, m.end() - 30, m.end(), 80)))
             for m in DATE_SHEET.finditer(t):
                 sheet_dates.setdefault(re.sub(r"\s+", " ", m.group(1)).strip(), []).append(p)
     if not st:
@@ -778,9 +798,18 @@ def i19(con, case_id: str) -> list[Observation]:
     summary = ("The reports date the one axle-load survey differently: "
                + "; ".join(f"{doc} p{s['p']['page_no']} says {s['date']} (“{s['quote']}”)" for doc, s in by_doc.items())
                + ". " + (f"The field sheets in both annexures are headed {sheets_txt}. " if sheet_dates else "")
-               + (f"Severity ADVISORY: 24-hour survey; every field sheet is headed {covered}, so it likely ran across "
-                  "midnight and each report names one of the two days. " if covered else "")
-               + "The finding is the inconsistency in the record, not a doubt about the survey.")
+               + (f"24-hour survey; every field sheet is headed {covered}, so it ran across midnight and each report "
+                  "names one of its two days — an explanation the record itself gives, so this is a note, not a "
+                  "finding. " if covered else "The finding is the inconsistency in the record, not a doubt about the survey."))
+    if covered:
+        return [Observation(
+            check_id="I-19", family="internal", status=NOTE,
+            title=f"Axle-load survey: the reports name the two days of one 24-hour survey ({covered}) — "
+                  + " / ".join(f"{s['date']} ({doc} p{s['p']['page_no']})" for doc, s in by_doc.items()),
+            summary=summary, key="i19",
+            detail=dict(statements=[dict(doc=s["p"]["doc"], page=s["p"]["page_no"], date=s["date"]) for s in st],
+                        covered_by=covered),
+            evidence=[page_ev(s["p"], s["date"], "axle-load survey date") for s in by_doc.values()])]
     return [Observation(
         check_id="I-19", family="internal", status=FINDING,
         title="Axle-load survey dated two ways: " + " vs ".join(f"{s['date']} ({doc} p{s['p']['page_no']})"

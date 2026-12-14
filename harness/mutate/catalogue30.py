@@ -234,3 +234,78 @@ FORMAT: list[M] = [
       fmt=("text", dict(replace=[("Design Speed (V) = 80 km/h", "DESIGN SPEED (V) = 100 KM/H")], font="hebo")),
       mention=("100",)),
 ]
+
+
+# ---- Suite A2-fresh: a second, independent set of format mutations ------------------------------------
+# Built after the reader fixes that came out of FORMAT (X01–X15), and deliberately different from every one
+# of those fifteen formats: none of these repeats a two-line number, 'Rs.', a unit inside the cell, a renamed
+# header, a merged value cell, a footnote mark, a continuation page, a turned line, a blank row, '136.320',
+# capitals, thousands separators, a decimal comma, a split table or bold. This is the generalisation test the
+# reader fixes were not built from. Measured before any reader change.
+PROFILE_E = "e(%) = 5.0"
+FRESH: list[M] = [
+    M("Y01", "Non-breaking spaces around the number", ("I-10",), SCHED_B, PdfSpan(40, "18.0", near="159+885"), "18.0", "19.0",
+      "Schedule B §7.3.1 p40 minor bridge 159+885 (3 × 6.0) total 18.0 → 19.0, printed with U+00A0 before and after",
+      text_edit=('159+885 3 x 6.0 18.0', '159+885 3 x 6.0 19.0'),
+      fmt=("text", dict(replace=[("18.0", " 19.0 ")])), mention=("19.0",)),
+    M("Y02", "Two values in one cell, line break between", ("P-13",), SCHED_B, PdfSpan(14, "118+850 119+200"),
+      "119+200", "119+210",
+      "Schedule B §2.10 p14 TCS row 3 To 119+200 → 119+210 (length still 350), From and To stacked in one cell",
+      text_edit=('3 118+850 119+200 350', '3 118+850 119+210 350'),
+      fmt=("split2", dict(first="118+850", second="119+210")), mention=("119+210", "119210")),
+    M("Y03", "Header in two rows (group row merged above)", ("P-02",), CURVES, Cell("HCR Data ", "J34"),
+      "1000.000m", "347.000m",
+      "HCR Data: a merged group-header row inserted above the header; curve 22 (100 km/h, R_min 360 m) radius 1000 → 347 m",
+      fmt=("xl_insert_row", dict(before=1, cells={"A1": "HORIZONTAL CURVE REPORT", "J1": "RADIUS (m)", "M1": "SPEED"},
+                                 merges=["A1:I1", "J1:L1"])), mention=("347",)),
+    M("Y04", "Column order changed", ("P-02",), CURVES, Cell("HCR Data ", "J3"), "8696.348m", "213.000m",
+      "HCR Data: columns 'Radius' (J) and 'Minimum Radius' (K) swapped, headers with them; curve 2 radius 8696.348 → 213 m",
+      fmt=("xl_swap_cols", dict(a="J", b="K")), mention=("213",)),
+    M("Y05", "Footer row that looks like data", ("I-10",), SCHED_B, PdfSpan(41, "106.06"), "106.06", "108.06",
+      f"{SPAN_TBL} row 4 (147+970, 3 × 35.35) total 106.06 → 108.06, and a 'Total … 508.06' row added under the table",
+      text_edit=('3 x 35.35 106.06', '3 x 35.35 108.06'),
+      fmt=("respan", dict(pieces=[(0, 0, "108.06"), (-178, 46, "Total"), (0, 46, "508.06")])),
+      mention=("108.06",)),
+    M("Y06", "Same table printed twice on the page", ("I-10",), SCHED_B, PdfSpan(41, "90.00"), "90.00", "92.00",
+      f"{SPAN_TBL} row 1 (133+100, 3 × 30.00) total 90.00 → 92.00; the whole table (header and 5 rows) printed a "
+      "second time lower on the same page, with the same change",
+      text_edit=('133+100 3 x 30.00 90.00', '133+100 3 x 30.00 92.00'),
+      fmt=("dup_region", dict(y0=460, y1=625, dy=165)), mention=("92.0",)),
+    M("Y07", "Negative number in brackets", ("P-04",), CURVES, Cell("VCR", "E5"), -0.01463, -0.01563,
+      "VCR PVI 2 (117+089.59) grade out −0.01463 → −0.01563, written as '(0.01563)' (accounting negative, text cell)",
+      fmt=("xl_cells", dict(value="(0.01563)")), mention=("-0.01563",)),
+    M("Y08", "Unit in its own cell after the number", ("I-10",), SCHED_B, PdfSpan(40, "14.0", near="155+103"), "14.0", "15.0",
+      "Schedule B §7.3.1 p40 minor bridge 155+103 (2 × 7.0) total 14.0 → 15.0, with 'm' set as a separate cell to its right",
+      text_edit=('155+103 2 x 7.0 14.0', '155+103 2 x 7.0 15.0'),
+      fmt=("respan", dict(pieces=[(0, 0, "15.0"), (34, 0, "m")])), mention=("15.0",)),
+    M("Y09", "Chainage written 'Km 120.210'", ("P-13",), SCHED_B, PdfSpan(14, "119+570 120+200"), "120+200", "120+210",
+      "Schedule B §2.10 p14 TCS row 5 To 120+200 → 120+210 (length still 630), both chainages printed 'Km 119.570 Km 120.210'",
+      text_edit=('5 119+570 120+200 630', '5 119+570 120+210 630'),
+      fmt=("text", dict(replace=[("119+570 120+200", "Km 119.570 Km 120.210")])), mention=("120+210", "120210")),
+    M("Y10", "Wide gap between label and value on the drawing", ("R-12", "P-06"), PROFILE,
+      PdfSpan(11, PROFILE_E, near="HIP CH. 125+398.34"), "5.0", "9.0",
+      "Plan & Profile HIP 125+398.34 e 5.0 → 9.0 %, the value set about 17 pt past 'e(%) =' (two spans, not one)",
+      fmt=("respan", dict(pieces=[(0, 0, "e(%) ="), (30, 0, "9.0")])), mention=("9.0",)),
+    M("Y11", "Sheet renamed", ("P-15",), COST, Cell("RA", "C10"), "1811.39", 1900.0,
+      "Cost Estimate sheet 'RA' renamed 'Rate Analysis' (formulas that point at it follow); GSB-V rate 1,811.39 → 1,900.00",
+      fmt=("xl_rename_sheet", dict(to="Rate Analysis")), mention=("1900",)),
+    M("Y12", "Merged cell in the middle of a data row", ("P-02",), CURVES, Cell("HCR Data ", "J10"), "301.000m", "217.000m",
+      "HCR Data row 10 (curve 8): cells D10:F10 merged inside the row (E, F emptied); radius 301 → 217 m",
+      fmt=("xl_merge_range", dict(range="D10:F10")), mention=("217",)),
+    M("Y13", "Value set in italic", ("P-05", "P-06"), PROFILE,
+      PdfSpan(14, "Design Speed (V) = 80 km/h", near="HIP CH. 128+610.05"), "80", "100",
+      "Plan & Profile HIP 128+610.05 design speed 80 → 100 km/h, the line set in Helvetica-Oblique",
+      fmt=("text", dict(replace=[("80 km/h", "100 km/h")], font="heit")), mention=("100",)),
+    M("Y14", "An extra empty column inside the table", ("P-02",), CURVES, Cell("HCR Data ", "J42"), "350.000m", "209.000m",
+      "HCR Data: an empty column inserted before 'Radius' (J → K, every column right of it shifted); curve 26 "
+      "(80 km/h, R_min 230 m) radius 350 → 209 m",
+      fmt=("xl_insert_col", dict(before="J")), mention=("209",)),
+    M("Y15", "Date format changed", ("I-19",), PAVEMENT, PdfSpan(12, "random sampling basis on 22"), "22", "24",
+      "Pavement Design Report p12 axle-load survey date 22nd April 2026 → 24 April 2026, written '24/04/2026'",
+      text_edit=('22nd April 2026', '24th April 2026'),
+      fmt=("replace_spans", dict(also=["nd", " April 2026, and measurements "],
+                                 text="carried out over a 24-hour period on a random sampling basis on 24/04/2026, and measurements")),
+      mention=("24 April",)),
+]
+
+assert len(FRESH) == 15 and len({m.id for m in FRESH}) == 15

@@ -1,4 +1,8 @@
-# PRAMAAN — the answer sheet (PRAMAAN_BUILD_PLAN.md §6). 51 checks: 36 FIND, 15 PASS.
+# PRAMAAN — the answer sheet (PRAMAAN_BUILD_PLAN.md §6). 51 checks: 31 FIND, 20 PASS.
+#
+# Revised 08 Dec 2026 after adjudicating all 60 findings against the documents (docs/ADJUDICATION.md):
+#   I-10, I-19, R-02, R-03, T-02 moved FIND → PASS: each was FALSE — a misread or an innocent explanation
+#   the documents themselves give (see each note).
 #
 # Revised after verifying the I-family against the documents (docs/I_CHECKS_VERIFIED.md):
 #   I-03 removed: the DPR prints 1,252.58 once and 1,252.68 nowhere; the claim was wrong.
@@ -45,23 +49,25 @@ checks:
     status: finding
     require: ['126 of 126', '0 of 127 boundary']
 - id: R-02
-  kind: FIND
+  kind: PASS
   check: "Terrain class: DPR + Schedule D vs cost estimate"
   expected: '"Plain and Rolling" vs 53/53 "Plain"'
-  note: "verified 02 Dec 2026: 53/53 rows of the workbook 'TCS Schedule' sheet say Plain (G7:G59). But the same sheet's summary says 'Plain & Rolling' for all 8 codes (G64:G71) and for the 34.723 km total (B78), and the 53 rows run 136+100–170+823 as a 4→6-lane widening (R-01's foreign segmentation). The finding says so: the column is not a terrain classification of this project."
+  pinned: "a note: every source of this project reads Plain and Rolling; the 53 'Plain' rows are the foreign 'TCS Schedule' sheet's (R-01), whose own summary says Plain & Rolling"
+  note: "moved FIND → PASS (note) after adjudication 08 Dec 2026: the only 'Plain' source is G7:G59 of the 'TCS Schedule' sheet, a 4→6-lane widening (136+100–170+823) that is not this project's segmentation; the same sheet's summary (G64:G71, B78) says Plain & Rolling and no document reads this project as plain. There is no terrain discrepancy; the foreign sheet is R-01's finding."
   probe:
     code_check: R-02
-    status: finding
-    require: ['53 of its 53', 'Plain & Rolling ×8', '136\+100 to 170\+823']
+    status: note
+    require: ['53 “Plain” rows', 'Plain & Rolling ×8', '136\+100 to 170\+823']
 - id: R-03
-  kind: FIND
+  kind: PASS
   check: "Minor bridge count across four sources"
   expected: "DPR Table 6-8 says 30 (4 new + 19 widening + 7 reconstruction); DPR p26/p57, Schedule B, PATSC and the priced 'Bridge' sheet say 26"
-  note: "the plan said '26 / 26 / 30 / 15' for Schedule A / Schedule B / DPR / cost estimate. Verified 02 Dec 2026: Schedule A lists existing bridges (21 in §8, 20 in §10: that is R-04). 30 is DPR Table 6-8 against 26 elsewhere in the same DPR. 15 is the workbook 'Minor Bridge' / 'Minor Bridge (2)' sheets, whose chainages (km 17–73) are outside this project; the RECAP prices minor bridges from 'Bridge' (26 rows, Rs 51,26,99,582 = DPR sub-estimate 9B)."
+  pinned: "26 proposed in every source; Table 6-8's 30 = Retain 04 + Reconstruction 19 + New 07"
+  note: "moved FIND → PASS after adjudication 08 Dec 2026: Table 6-8's columns are Retain | Widening | Reconstruction | New Construction | Total (the Flyover row '- - - 02 02' and Major Bridge row '01 - - 05 06' fix the order). The minor-bridge row '04 - 19 07 30' is 4 retained + 19 reconstructed + 7 new: 26 proposed, the same as every other source. The earlier '4 new + 19 widening + 7 reconstruction' read the columns shifted."
   probe:
     code_check: R-03
-    status: finding
-    require: ['p32 says 30', '5 other statements say 26', "'Bridge' rows 4–29", 'outside this project']
+    status: pass
+    require: ['26 in every source']
 - id: R-04
   kind: FIND
   check: "Existing structures: Schedule A vs DPR"
@@ -185,11 +191,12 @@ checks:
   kind: FIND
   check: "Counts across tables of one report"
   expected: "box culverts 94 / 95 / 92"
-  note: "verified: DPR Table 6-2 p26 says 94; Table 6-8 p32 says 95 (01 new + 57 widening + 37 reconstruction); Table 14-1 p57 says 21 existing, 92 proposed. Schedule B p44 also says 92."
+  pinned: "94 proposed (Table 6-2 p26, Table 6-8 p32) vs 92 (Table 14-1 p57)"
+  note: "re-verified 08 Dec 2026 (docs/ADJUDICATION.md): Table 6-8 p32 reads Retain 01 | Widening - | Reconstruction 57 | New 37 | Total 95, so it gives 94 proposed (+1 retained), the same as Table 6-2. The real difference is 94 vs 92 (Table 14-1 p57, Schedule B p44). The earlier '01 new + 57 widening + 37 reconstruction' read the columns shifted."
   probe:
     code_check: I-04
     status: finding
-    require: ['94 \(Table 6-2 p26\)', '95 \(Table 6-8 p32\)', '92 \(Table 14-1 p57\)']
+    require: ['94 \(Table 6-2 p26, Table 6-8 p32\)', '92 \(Table 14-1 p57\)', 'includes 1 retained']
 - id: I-05
   kind: FIND
   check: "Derived quantities across sections"
@@ -238,14 +245,15 @@ checks:
     status: finding
     require: ['1,310 m from the chainages, 1,060 m printed', 'Total 450 m ≠ LHS \+ RHS = 400 m', '7 length rows']
 - id: I-10
-  kind: FIND
+  kind: PASS
   check: "Span arithmetic"
   expected: "3 × 35.35 = 106.05, printed 106.06"
-  note: "Schedule B §7.3.2 p41, major bridge at 147+970; span and total on one line (FN-3). The other 22 total-length rows multiply out."
+  pinned: "N × span = total on all 23 rows, within the rounding of the printed span and total"
+  note: "moved FIND → PASS after adjudication 08 Dec 2026: the Cost Estimate 'Bridge' sheet gives 147+968 as 3 × 25 m at 45° skew (slab area 2,709.987 m² over a 25.55 m deck = 106.066 m); Schedule B prints 35.355 as 35.35 and 106.066 as 106.06. A 1 cm rounding artefact. The row is still read (FN-3, the reader failure, stays fixed); a real gap on it is still a finding."
   probe:
     code_check: I-10
-    status: finding
-    require: ['3 × 35\.35 = 106\.05, printed 106\.06']
+    status: pass
+    require: ['all 23 rows']
 - id: I-11
   kind: FIND
   check: "Duplicate section identifiers"
@@ -275,15 +283,15 @@ checks:
     status: finding
     require: ['Table 7-1 p134', 'LCV 6\.528, Bus 0\.017', 'swapped', 'its own annexure', 'the pavement design itself uses the correct VDF order']
 - id: I-19
-  kind: FIND
+  kind: PASS
   check: "One survey, two dates"
   expected: "Axle-load survey: Pavement p12 says 22 April 2026, Traffic p131 says 23 April 2026; both annexures head the sheets 22-04-2026 & 23-04-2026"
-  note: "added (side discovery). Severity ADVISORY: 24-hour survey; every field sheet is headed 22 & 23 April. Reported as a record inconsistency."
+  pinned: "a note: the two reports name the two days of one 24-hour survey (22 & 23 April)"
+  note: "moved FIND → PASS (note) after adjudication 08 Dec 2026: every field sheet is headed '22-04-2026 & 23-04-2026'; a 24-hour survey across midnight, each report naming one of its days. An explanation the record gives — the project's own rule (T-08) makes that a note. A date outside the sheet days is still a finding."
   probe:
     code_check: I-19
-    status: finding
-    require: ['22 April 2026', '23 April 2026', '22-04-2026 & 23-04-2026', 'every field sheet is headed 22 & 23 April']
-
+    status: note
+    require: ['22 April 2026', '23 April 2026', '22 & 23 April']
 # ---- 6.3 Technical validation — expected to FIND -------------------------------------------
 - id: T-01
   kind: FIND
@@ -294,13 +302,15 @@ checks:
     status: finding
     require: ['IRC:SP:73', 'IRC:SP:84', 'referred to herein as the manual', 'referred to as Manual', 'four-laning']
 - id: T-02
-  kind: FIND
+  kind: PASS
   check: "Design speed across documents"
   expected: '100 / 80 over 44% / 80–100 / "at least 80"'
+  pinned: "a note: 100 km/h baseline, 80 km/h in Schedule D's 14 declared sections (44%); every statement compatible"
+  note: "moved FIND → PASS (note) after adjudication 08 Dec 2026: Schedule B's 100 km/h baseline defers to Schedule D; Schedule D declares 80 km/h and lists 14 sections; the DPR's '80–100' and 'at least 80' name the same two speeds. 'Few sections' for 44% is wording, not a second standard. The Annexure total (24,760 vs 24,756) is A-02's; undeclared 80 km/h curves are T-03's."
   probe:
     code_check: T-02
-    status: finding
-    require: ['100 km/h', '44%', '80–100', 'at least 80']
+    status: note
+    require: ['100 km/h baseline', '14 declared sections', '44%']
 - id: T-03
   kind: FIND
   check: "Design speed on the alignment vs Schedule D"

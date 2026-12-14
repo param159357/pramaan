@@ -25,7 +25,7 @@ from app.model.datum import DatumMap, DatumUnknown
 from app.model.normalise import CH_DEC3, NUM_GROUPED, grouped_number
 from app.observe import guidance as G
 from app.observe import priority as P
-from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation, ev
+from app.observe.observation import FINDING, NOTE, PASS, UNEVALUABLE, Observation, ev
 from app.validate.data import curve_report_gap, doc_labels
 from app.validate.drawings import _hips, ch_dec, num
 
@@ -280,6 +280,25 @@ def design_speed_statements(con, case_id: str, secs: list[dict], cs: list[dict])
                f"basis as “at least 80” describe a different standard from Schedule B's 100 km/h baseline.")
     if not few:
         summary = " · ".join(parts)
+    # One standard stated in compatible words: a baseline that defers to Schedule D, Schedule D declaring the lower
+    # speed and listing its sections, and the other statements naming only those two speeds. 'Few' for 44 % is
+    # wording, not a second standard: a note, not a finding.
+    base = next((f for f in found if f["role"] == "SCHEDULE_B"), None)
+    speeds = {v for f in found for v in f["speeds"]}
+    if base and few and speeds <= {base["speeds"][0], few["speeds"][0]}:
+        return [Observation(
+            check_id="T-02", family="technical", status=NOTE,
+            title=f"Design speed: {base['speeds'][0]} km/h baseline, {few['speeds'][0]} km/h in Schedule D's "
+                  f"{len(secs)} declared sections ({computed:,.0f} m, {share:.0%} of the project, which Schedule D "
+                  f"calls “few sections”); every statement is compatible",
+            summary=" · ".join(parts) + f". Annexure-II rows add to {computed:,.0f} m of the {total:,} m project "
+                    f"({share:.1%}). No statement names a speed outside {sorted(speeds)}.",
+            key="statements", datum="DESIGN",
+            detail=dict(statements=[dict(doc=f["page"]["doc"], page=f["page"]["page_no"], says=f["label"],
+                                         quote=f["quote"]) for f in found],
+                        annexure_sections=len(secs), annexure_printed_m=printed, annexure_rows_m=computed,
+                        project_m=total, share_pct=round(share * 100, 2)),
+            evidence=[_quote_ev(f["page"], f["quote"], f["quote"][:60], f["label"]) for f in found])]
     return [Observation(
         check_id="T-02", family="technical", status=FINDING, title=title, summary=summary,
         impact=P.CONTRACTUAL, base_priority=P.MINOR, method="pattern", key="statements", datum="DESIGN",

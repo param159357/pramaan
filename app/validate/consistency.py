@@ -28,7 +28,7 @@ from app.model.normalise import (CH_ROW, CH_TEXT, DATE_DMY, DATE_ORDINAL, ch_met
                                  norm_tcs)
 from app.observe import guidance as G
 from app.observe import priority as P
-from app.observe.observation import FINDING, PASS, UNEVALUABLE, Observation
+from app.observe.observation import FINDING, NOTE, PASS, UNEVALUABLE, Observation
 
 # Chainage patterns come from app.model.normalise: CH (free text) for searching prose; CH_ROW wherever the
 # position already says "this is a chainage" (a table row after its serial, a '(CH. …)' label), so a row
@@ -422,6 +422,22 @@ def r02(con, case_id: str) -> list[Observation]:
     for b in own:
         evid.append(cell_ev(docs["COST_ESTIMATE"], b["sheet"], f"{b['col']}{b['rows'][0]}:{b['col']}{b['rows'][1]}",
                             ", ".join(f"{v} ×{k}" for v, k in b["values"].items()), "same sheet, summary block"))
+    detail = dict(text=[dict(doc=s["p"]["doc"], page=s["p"]["page_no"], label=s["label"], quote=s["quote"])
+                        for s in text_stmts],
+                  workbook=[dict(sheet=b["sheet"], header=b["header"], col=b["col"], rows=list(b["rows"]),
+                                 values=dict(b["values"]),
+                                 chainage=[fmt(x) for x in b["chainage"]] if b.get("chainage") else None)
+                            for b in blocks])
+    if own and not any(set(b["values"]) == {"Plain"} for b in own):
+        # the 'Plain' rows belong to a sheet whose own summary reads Plain & Rolling and whose segmentation is not
+        # this project's (R-01): no source of this project calls it plain, so there is no terrain discrepancy to
+        # report — the sheet itself is R-01's question
+        return [Observation(
+            check_id="R-02", family="reconciliation", status=NOTE,
+            title=f"Terrain: every source reads {', '.join(sorted(txt))}; the {n} “Plain” rows of the cost estimate's "
+                  f"'{seg['sheet']}' sheet are contradicted by that sheet's own summary and are not this project's "
+                  f"segments (R-01)",
+            summary=summary, key="r02", detail=detail, evidence=evid)]
     return [Observation(
         check_id="R-02", family="reconciliation", status=FINDING,
         title=f"Terrain: “Plain and Rolling” in the text documents vs {n}/{n} “Plain” rows in the cost estimate's "
@@ -442,11 +458,14 @@ def minor_bridge_counts(text: str) -> list[dict]:
     """Every printed count of minor bridges on a page, labelled existing / proposed where the page says so."""
     out = []
     pats = [
-        # DPR Table 6-8: Minor Bridge | New | Retain | Widening | Reconstruction | Total
+        # DPR Table 6-8, in the header order the page prints: Minor Bridge | Retain | Widening | Reconstruction |
+        # New Construction | Total. The total counts the bridges kept as they are; proposed = total less retained.
         (r"\bMinor Bridge\s+(\d+|-)\s+(\d+|-)\s+(\d+|-)\s*(?:Nos\.)?\s+(\d+|-)\s*(?:Nos\.)?\s+(\d+)\s*Nos\.",
-         lambda m: dict(state="proposed", count=int(m.group(5)), parts=dict(new=m.group(1), retain=m.group(2),
-                                                                            widening=m.group(3),
-                                                                            reconstruction=m.group(4)))),
+         lambda m: dict(state="proposed",
+                        count=int(m.group(5)) - (int(m.group(1)) if m.group(1).isdigit() else 0),
+                        total_incl_retained=int(m.group(5)),
+                        parts=dict(retain=m.group(1), widening=m.group(2), reconstruction=m.group(3),
+                                   new=m.group(4)))),
         # DPR salient features: 'Minor Bridges (Nos.) 21 26' (current road, proposed)
         (r"\bMinor Bridges \(Nos\.\)\s+(\d+)\s+(\d+)\b",
          lambda m: dict(state="proposed", count=int(m.group(2)), existing=int(m.group(1)))),

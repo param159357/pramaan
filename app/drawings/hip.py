@@ -112,7 +112,46 @@ def _rect_dist(a: Bbox, b: Bbox) -> float:
     return (dx * dx + dy * dy) ** 0.5
 
 
+LABEL_ONLY_RE = re.compile(rf"^\s*(?:{KEYS})\s*=\s*$")
+GAP_SIZES = 10.0       # a value up to 10 × the font size past its label, on the same line, belongs to it
+
+
+def join_split_fields(page_spans: list[Span]) -> list[Span]:
+    """'e(%) =' and '9.0' set as two spans on one line, with a gap between: one field 'e(%) = 9.0'.
+
+    The value is the nearest span after the label along the text direction, on the same line (across-offset under
+    half the font size), within GAP_SIZES font sizes, that is a bare value: no '=' of its own, not a header.
+    """
+    used: set[int] = set()
+    out: list[Span] = []
+    for i, s in enumerate(page_spans):
+        if i in used:
+            continue
+        if LABEL_ONLY_RE.match(s.text):
+            ax = 0 if abs(s.dir[0]) >= abs(s.dir[1]) else 1          # along-axis: x for (1,0), y for (0,±1)
+            sign = 1 if s.dir[ax] >= 0 else -1
+            end = s.bbox[2 + ax] if sign > 0 else s.bbox[ax]
+            best = None
+            for j, v in enumerate(page_spans):
+                if j == i or j in used or v.dir != s.dir or "=" in v.text or not v.text.strip() \
+                        or HEADER_RE.match(v.text) or PARTIAL_RE.match(v.text):
+                    continue
+                across = abs((v.bbox[1 - ax] + v.bbox[3 - ax]) / 2 - (s.bbox[1 - ax] + s.bbox[3 - ax]) / 2)
+                start = v.bbox[ax] if sign > 0 else v.bbox[2 + ax]
+                gap = (start - end) * sign
+                if across < 0.5 * s.size and -0.5 <= gap <= GAP_SIZES * s.size and (best is None or gap < best[0]):
+                    best = (gap, j, v)
+            if best:
+                _, j, v = best
+                used.add(j)
+                out.append(Span(f"{s.text.strip()} {v.text.strip()}", union([s.bbox, v.bbox]), s.dir, s.size))
+                continue
+        out.append(s)
+    return out
+
+
 def page_blocks(page_spans: list[Span], page_no: int) -> list[HipBlock]:
+    page_spans = join_split_fields(page_spans)
     heads: list[tuple[Span, re.Match | None]] = []
     fields: list[tuple[Span, list[tuple[str, str]]]] = []
     for s in page_spans:

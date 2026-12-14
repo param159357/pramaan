@@ -195,6 +195,25 @@ to read (a number over two lines, a footnote mark, `Rs.`, a decimal comma, a mer
 on a continuation page …). A2 is the test of the reader; a catch there must cite the new value. First A2 run: 6/15, extraction debt 20 percentage points.
 Each miss was traced to the reader code that dropped it and fixed there; after the fixes: A1 30/30, A2 15/15,
 B 45/45 (docs/MUTATION.md, with the caveat that A2 is now measured on the cases the fixes came from).
+
+A2-fresh is the generalisation test: fifteen new formats none of the A2 fixes were built from (non-breaking
+spaces, two values in one cell, a two-row header, columns reordered, a footer row, a table printed twice, a
+bracketed negative, a unit in its own cell, 'Km 120.210', a label–value gap on a drawing, a renamed sheet, a
+merged cell mid-row, italics, an extra empty column, a changed date format), measured before any reader change:
+**A2-fresh 9/15, true extraction debt (15 − 9)/15 = 40 %**. Five were lost by the reader (Y02, Y09, Y10, Y11,
+Y15); one (Y07) is missed by the logic suite too. Four were traced and fixed in the reader — From/To stacked in one
+cell, a drawing label and value set apart, a renamed sheet found by its headers, day-first dates in figures — and
+the samples still give the same report (0 observations moved). Run again: **13/15**. The two left are defects of the
+mutations themselves (Y09 overprints the next cell; Y07 changes a value its check does not print) and stay counted
+as misses. 9/15 is the generalisation score; 13/15, like A2's 15/15, is a floor on cases now seen.
+
+```
+.venv\Scripts\python -m harness.mutate.overnight --catalogue fresh   # A2-fresh: 15 new formats, ~1.5 h
+```
+
+All 60 findings were adjudicated by hand against the source documents (docs/ADJUDICATION.md,
+`out/adjudication.csv`): 52 TRUE, 5 FALSE, 3 UNRESOLVED — **precision 52/57 = 91.2 %, unresolved 3/60 = 5.0 %**.
+The five FALSE (I-10, I-19, R-02, R-03, T-02) were fixed in the checks; the case now reports 55 findings.
 `tests/test_empty_input.py` keeps every check from passing on data it does not have.
 
 - **Suite A — end to end:** `samples/` is copied to a temporary folder, the one file is mutated in the copy,

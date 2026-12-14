@@ -10,7 +10,7 @@ import json
 import pytest
 
 from app import db
-from app.observe.observation import FINDING, PASS
+from app.observe.observation import FINDING, NOTE, PASS
 from app.validate import internal as I
 from app.validate import template
 
@@ -161,8 +161,11 @@ P41 = ("A. Major Bridges (Main Carriageway)\nTotal Proposed\nProposed Span Total
 def test_span_rows_read_on_one_line_and_exact():
     ms = I.span_tables(P41)
     assert [m.group(6) for m in ms] == ["90.00", "106.06"]
-    assert I.span_ok(3, "35.35", "106.06") == (False, I.Decimal("106.05"))
+    # 106.06 is 3 × 25/cos45° = 106.066 cut to 2 dp, and 35.35 is 35.355 cut to 2 dp: within the rounding of both
+    assert I.span_ok(3, "35.35", "106.06") == (True, I.Decimal("106.05"))
     assert I.span_ok(3, "30.00", "90.00")[0]
+    assert not I.span_ok(3, "35.35", "106.08")[0]            # 3 cm: more than 3 × 0.005 + 0.005 can explain
+    assert not I.span_ok(3, "30.00", "91.00")[0]
 
 
 def test_span_tables_skip_widths_and_clearances():
@@ -171,10 +174,16 @@ def test_span_tables_skip_widths_and_clearances():
     assert I.span_tables(deck) == [] and I.span_tables(culv) == []
 
 
-def test_i10_finding(con):
+def test_i10_rounded_span_passes(con):
     add_doc(con, "b", "SCHEDULE_B", {41: P41}, label="Schedule B")
     o = I.i10(con, CASE)[0].finalize()
-    assert o["status"] == FINDING and "3 × 35.35 = 106.05, printed 106.06" in o["title"]
+    assert o["status"] == PASS and "all 2 rows" in o["title"]
+
+
+def test_i10_finding(con):
+    add_doc(con, "b", "SCHEDULE_B", {41: P41.replace("106.06", "108.06")}, label="Schedule B")
+    o = I.i10(con, CASE)[0].finalize()
+    assert o["status"] == FINDING and "3 × 35.35 = 106.05, printed 108.06" in o["title"]
 
 
 # ---- I-12 ------------------------------------------------------------------------------------------
@@ -233,9 +242,22 @@ def test_i19_two_dates(con):
     add_doc(con, "tr", "TRAFFIC", {131: "The axle load survey ... carried out over a 24-hour period on 23rd April "
                                         "2026."}, label="Traffic Survey Report")
     o = I.i19(con, CASE)[0].finalize()
-    assert o["status"] == FINDING and o["severity"] == "ADVISORY" and o["priority"] == "INFO"
-    assert "22 April 2026" in o["title"] and "23 April 2026" in o["title"]
+    # the field sheets name both days of one 24-hour survey: the record explains itself, a note, not a finding
+    assert o["status"] == NOTE
+    assert "22 April 2026" in o["title"] and "23 April 2026" in o["title"] and "22 & 23 April" in o["title"]
     assert "24-hour survey; every field sheet is headed 22 & 23 April" in o["summary"]
+
+
+def test_i19_date_outside_the_sheets_is_a_finding(con):
+    add_doc(con, "pv", "PAVEMENT", {12: "The axle load survey for the present project was conducted near Netrang. "
+                                        "The survey was carried out over a 24-hour period on 25th April 2026.",
+                                    96: "AXLE LOAD SURVEY\nDate : 22-04-2026 & 23-04-2026 Road Classification"},
+            label="Pavement Design Report")
+    add_doc(con, "tr", "TRAFFIC", {131: "The axle load survey ... carried out over a 24-hour period on 23rd April "
+                                        "2026."}, label="Traffic Survey Report")
+    o = I.i19(con, CASE)[0].finalize()
+    assert o["status"] == FINDING and o["severity"] == "ADVISORY"
+    assert "25 April 2026" in o["title"] and "23 April 2026" in o["title"]
 
 
 def test_sheet_days_cover_only_when_the_texts_name_sheet_days():

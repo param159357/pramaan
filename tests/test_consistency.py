@@ -106,14 +106,17 @@ def test_workbook_terrain_blocks():
 # ---- R-03 -------------------------------------------------------------------------------------
 
 def test_minor_bridge_counts_patterns_and_no_double_read():
-    t = ("Sr. New Structure Retain Widening Reconstruction Total 3 Minor Bridge 04 - 19 Nos. 07 Nos. 30 Nos. "
+    t = ("Sr. Structure Retain Widening Reconstruction New Construction Total 3 Minor Bridge 04 - 19 Nos. 07 Nos. 30 Nos. "
          "Minor Bridges (Nos.) 21 26 ROBs "
          "Minor Bridges | Total = 26 Nos. | Reconstruction = 19 Nos. New Construction = 07 Nos. "
          "2 Major Bridge 05 - 3 Minor Bridge 26 - 4 Canal Syphon 02 "
          "2. Minor Bridge = 21 Nos. 3. Flyovers (d) No. of Minor Bridges 20 (e)")
-    got = [(d["state"], d["count"]) for d in C.minor_bridge_counts(t)]
-    assert got == [("proposed", 30), ("proposed", 26), ("proposed", 26), ("proposed", 26),
+    counts = C.minor_bridge_counts(t)
+    got = [(d["state"], d["count"]) for d in counts]
+    # Table 6-8: Retain 04 | Widening - | Reconstruction 19 | New 07 | Total 30 — 26 proposed, 30 with the 4 retained
+    assert got == [("proposed", 26), ("proposed", 26), ("proposed", 26), ("proposed", 26),
                    ("existing", 21), ("existing", 20)]
+    assert counts[0]["total_incl_retained"] == 30 and counts[0]["parts"]["retain"] == "04"
     assert ("proposed", 4) not in got           # 'Minor Bridge 04 -' inside the Table 6-8 row is not a count
 
 

@@ -268,6 +268,17 @@ MONTHS = ("January", "February", "March", "April", "May", "June", "July", "Augus
 MONTH_ALT = "|".join(MONTHS)
 DATE_DMY = r"(\d{1,2})-(\d{1,2})-(\d{4})"                       # 12-04-2025 (three groups)
 DATE_ORDINAL = r"(\d{1,2})(?:st|nd|rd|th)?\s+(" + MONTH_ALT + r")\s+(\d{4})"   # 12th April 2025 (three groups)
+DATE_NUMERIC = r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})"     # 12/04/2025 · 12.04.2025 · 12-04-2025, day first (three groups)
+
+
+def date_text(day: str, month: str, year: str) -> str | None:
+    """'12 April 2025' from the three groups of DATE_ORDINAL or DATE_NUMERIC; None if the month is not one."""
+    if month.isdigit():
+        mo = int(month)
+        if not 1 <= mo <= 12 or not 1 <= int(day) <= 31:
+            return None
+        return f"{int(day)} {MONTHS[mo - 1]} {year}"
+    return f"{int(day)} {month.title()} {year}"
 
 
 def grouped_number(s: str) -> float:
